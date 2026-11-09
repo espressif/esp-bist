@@ -294,6 +294,29 @@ config ESP_BIST_ADC_TEST
     help
       Enable tests for the ADC pins.
 
+choice ESP_BIST_ADC_TEST_TYPE
+    prompt "ADC Test Selection"
+    depends on ESP_BIST_ADC_TEST
+    default ESP_BIST_ADC_TEST_STATIC
+    help
+      Select which ADC test to use.
+
+    config ESP_BIST_ADC_TEST_STATIC
+        bool "Static Test"
+        help
+          Use the static ADC plausibility tests.
+          Matches IEC60730 Table H.1 component 7.2 for Class B.
+
+    config ESP_BIST_ADC_TEST_RECIPROCAL
+        bool "Reciprocal Tests"
+        depends on !IDF_ESP_BIST_COMPONENT && !ZEPHYR_ESP_BIST_MODULE
+        depends on ESP_BIST_MULTICORE
+        help
+          Use the reciprocal tests for the ADC.
+          Matches IEC60730 Table H.1 component 7.2 for Class C,
+          but requires dual-core support (currently only ESP32-P4) and standalone build.
+endchoice
+
 config ESP_BIST_WATCHDOG_TEST
     bool "Watchdog Test"
     depends on !IDF_ESP_BIST_COMPONENT && !ZEPHYR_ESP_BIST_MODULE
