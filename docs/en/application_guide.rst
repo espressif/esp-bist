@@ -82,12 +82,12 @@ Post-Boot Self-Tests
    - **Rationale**: Main clock accuracy is essential for all timing-critical operations
    - **Implementation**: Measures frequency ratio against 32 kHz reference; fails if drift exceeds ``CONFIG_ESP_BIST_CLOCK_PERCENT_FREQUENCY_DRIFT`` (default: ±1%)
 
-4. **RAM Test** (``bist_ram_test_march_a()`` / ``bist_ram_test_march_x()``)
+4. **RAM Test** (``bist_ram_test_march_a()`` / ``bist_ram_test_march_x()`` / ``bist_ram_test_abraham_full()``)
 
    - **IEC 60730 Component**: 4.2 (Variable Memory)
    - **Purpose**: Detects RAM stuck-at, coupling, transition, and address decoder faults
    - **Rationale**: RAM integrity is critical; corruption can lead to unpredictable behavior
-   - **Implementation**: March A or March X for Class B coverage across the full RAM region
+   - **Implementation**: March A or March X for Class B DC fault coverage; ``bist_ram_test_abraham_full()`` for Class C post-boot verification across all :math:`C(N, 2)` partition pairs
 
 5. **Flash CRC Test** (``bist_flash_test()``)
 
@@ -211,9 +211,10 @@ Runtime Tests
 3. **RAM Test** (``bist_ram_test_abraham()``)
 
    - **IEC 60730 Component**: 4.2 (Variable Memory)
-   - **Purpose**: Detects pattern sensitivity, stuck-at, coupling, transition, and address decoder faults non-destructively in RAM during operation
-   - **Rationale**: Variable memory corruption can develop during runtime operation
-   - **Implementation**: Abraham (H.2.19.1) with time-division partition pairs; tests one partition pair per call with safe-RAM backup, covering the full RAM region over successive calls
+   - **Purpose**: Detects pattern sensitivity, stuck-at, coupling, transition, and address decoder faults non-destructively in RAM during operation (IEC 60730 Table H.1 Item 4.2 Class C)
+   - **Rationale**: Variable memory corruption and coupling faults can develop during runtime operation
+   - **Implementation**: Abraham (H.2.19.1) with time-division partition pairs; tests one partition pair per call with safe-RAM backup, advancing the pair schedule across successive calls until all :math:`C(N, 2)` pairs are tested
+   - **Progress Monitoring**: Call ``bist_ram_test_abraham_get_progress()`` to read ``pairs_completed``, ``cycles_completed``, and schedule indices to confirm continuous progress and verify that full coverage cycles complete within the application Fault Tolerant Time Interval (FTTI)
    - **Execution Frequency**: Called in main loop (every iteration)
 
 4. **Stack Overflow Check** (``bist_cpu_stack_overflow_check()``)
@@ -472,14 +473,31 @@ The standalone application executes tests in a specific order:
 
 **Rationale**: Order ensures dependencies are satisfied and safety mechanisms are active before they are needed.
 
-Timing Constraints
-^^^^^^^^^^^^^^^^^^
+Timing Constraints and Fault Tolerant Time Interval (FTTI)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 - **Post-boot test duration**: Must complete within acceptable startup time
-- **Runtime test duration**: Must complete within watchdog timeout window
+- **Runtime test duration**: Single-pair Abraham test must complete within watchdog timeout window
 - **WDT feed frequency**: Must feed within configured window (not too early, not too late)
+- **Abraham Full Cycle vs. FTTI**: For IEC 60730 Class C compliance, a full coverage cycle of :math:`C(N, 2)` partition pairs must complete within the application's Fault Tolerant Time Interval (FTTI). If the main loop executes every :math:`T_{\text{loop}}`, the total time to test all pairs is:
 
-**Rationale**: Timing constraints ensure tests don't interfere with application functionality while maintaining safety coverage.
+  .. math::
+
+     T_{\text{cycle}} = C(N, 2) \times T_{\text{loop}} \le \text{FTTI}
+
+  System integrators can adjust ``CONFIG_ESP_BIST_RAM_PARTITION_SIZE`` to balance per-call execution latency against the quadratic pair count :math:`C(N, 2)`. Applications should periodically poll ``bist_ram_test_abraham_get_progress()`` to verify that ``cycles_completed`` advances as expected.
+
+**Rationale**: Timing constraints ensure tests do not interfere with application functionality while guaranteeing complete fault detection within safety limits.
+
+IEC 60730 Class C Variable Memory System Integration Responsibilities
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+When integrating ESP-BIST for IEC 60730 Class C variable memory compliance:
+
+1. **Intra-Word Coupling Justification**: The Word-Oriented Memory (WOM) Abraham variant uses ``0x00000000`` and ``0xFFFFFFFF`` backgrounds to detect inter-word coupling across all partition pairs. If intra-word coupling fault coverage is required by the system hazard analysis, the integrator must document the physical layout justification or combine BIST with hardware word-level parity or ECC.
+2. **FTTI Coverage Verification**: The integrator must verify that the runtime test loop invokes ``bist_ram_test_abraham()`` frequently enough to complete a full :math:`C(N, 2)` cycle within the system FTTI.
+3. **Safe-RAM Exclusion**: The safe RAM section (``.dram0.safe_ram``) must remain excluded from the tested DRAM span to prevent test stack and backup buffer self-corruption.
+4. **Immediate Fail-Safe Transition**: Any test failure (return value other than ``BIST_ESP_OK``) must trigger an immediate transition to a defined fail-safe state, stopping safety-critical actuation.
 
 Memory Usage
 ^^^^^^^^^^^^

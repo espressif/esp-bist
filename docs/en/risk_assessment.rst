@@ -75,10 +75,10 @@ The following table maps identified hazards to safety functions, risk levels, an
      - ``bist_flash_test()`` computes CRC32 over ``.flash.text`` and ``.flash.rodata`` sections and compares against post-build injected checksums; with the reciprocal flash test selected on ESP32-P4, both HP cores compute the CRCs and cross-validate each other's results
 
    * - H8
-     - RAM corruption causing data integrity loss or stack overflow
+     - RAM corruption, DC faults, dynamic cross links (coupling faults), transition faults, address decoder faults, stack overflow, or out-of-bounds schedule indices
      - High
      - 4.2 (Variable Memory)
-     - ``bist_ram_test_march_a()`` and ``bist_ram_test_march_x()`` detect coupling and transition faults; ``bist_ram_test_abraham()`` / ``bist_ram_test_abraham_full()`` (H.2.19.1) provide expanded pattern sensitivity and address decoder fault coverage; ``bist_cpu_stack_overflow_check()`` monitors stack sentinel with safe-stack execution isolation
+     - ``bist_ram_test_march_a()`` and ``bist_ram_test_march_x()`` detect static DC and coupling faults (Class B per H.2.19.6); ``bist_ram_test_abraham()`` / ``bist_ram_test_abraham_full()`` (H.2.19.1) provide Class C dynamic cross link, pattern sensitivity, and address decoder fault coverage using time-division partition pairs; initialized progress state in ``.dram0.data`` is validated for magic word integrity and schedule index bounds on each call; ``bist_cpu_stack_overflow_check()`` monitors stack sentinel with safe-stack execution isolation
 
    * - H9
      - Infinite loop or deadlock preventing watchdog feeding and system recovery
@@ -108,7 +108,7 @@ Risk Level Definitions
 Residual Risk Assessment
 ------------------------
 
-All identified hazards are mitigated through the safety functions documented in :doc:`module_design_and_coding`. The residual risk for each hazard is considered acceptable for IEC 60730 Class B applications because:
+All identified hazards are mitigated through the safety functions documented in :doc:`module_design_and_coding`. The residual risk for each hazard is considered acceptable for IEC 60730 Class B and Class C (on relevant Espressif SoCs) applications because:
 
 1. **Multiple Detection Mechanisms**: Critical components (CPU, memory, clock) are tested both at startup and during runtime
 2. **Deterministic Execution**: All BIST code runs from IRAM, eliminating cache-related timing variability

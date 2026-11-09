@@ -77,11 +77,11 @@ The following table provides code coverage information for each BIST module:
      - :doc:`software_validation` (Stack Overflow Test)
 
    * - RAM Test
-     - 4
-     - 4 (100%)
-     - 4 (March A, March X, Abraham, Abraham Full)
+     - 6
+     - 6 (100%)
+     - 5 (March A, March X, Abraham, Abraham Full, Abraham Progress) + 1 host (schedule)
      - 3 (memory corruption)
-     - :doc:`software_validation` (RAM Test)
+     - :doc:`software_validation` (RAM Test, Host Unit Tests)
 
    * - Flash CRC
      - 2
@@ -207,10 +207,10 @@ Requirements Coverage Matrix
      - ``tests/flash_test/build/tests/*_report.xml``, ``tests/flash_test_reciprocal/build/tests/*_report.xml``
 
    * - 4.2
-     - RAM Integrity
-     - ``bist_ram_test_march_a()``, ``bist_ram_test_march_x()``, ``bist_ram_test_abraham()``, ``bist_ram_test_abraham_full()``
-     - QEMU + Hardware (March + Abraham algorithms, safe stack, fault injection)
-     - ``tests/ram_test/build/tests/*_report.xml``
+     - RAM Integrity (Class B & Class C)
+     - ``bist_ram_test_march_a()``, ``bist_ram_test_march_x()``, ``bist_ram_test_abraham()``, ``bist_ram_test_abraham_full()``, ``bist_ram_test_abraham_reset()``, ``bist_ram_test_abraham_get_progress()``
+     - QEMU + Hardware (March A/X Class B static test, Abraham Class C dynamic coupling test, progress tracking, safe stack, fault injection) + Host unit test (schedule arithmetic)
+     - ``tests/ram_test/build/tests/*_report.xml``; ``ctest --test-dir build/ram_schedule_test``
 
    * - 4.2
      - Stack Overflow Detection

@@ -1020,11 +1020,12 @@ QEMU/Emulation Validation
    - Read 0, write 0xFFFFFFFF ascending
    - Read 0xFFFFFFFF, write 0 descending
    - Read 0, write 0xFFFFFFFF ascending
-   - Read 0xFFFFFFFF, write 0 descending\
+   - Read 0xFFFFFFFF, write 0 descending
 4. **Abraham** (H.2.19.1, time-division):
 
    - Single period: tests one partition pair through the 10-element/30n-op sequence
    - Full: resets pair schedule and runs all C(N,2) pairs to completion
+   - Progress: verifies schedule state initialization, pair advancement, cycle wrap, and NULL parameter rejection
 5. Backup/restore chunk buffer preserves RAM content on failure
 6. Returns ``BIST_ESP_OK`` if all patterns verified
 
@@ -1036,14 +1037,16 @@ QEMU/Emulation Validation
     test_BIST_ram_march_x:PASS
     test_BIST_ram_abraham:PASS
     test_BIST_ram_abraham_full:PASS
+    test_BIST_ram_abraham_progress:PASS
 
-**Failure Tests: Memory Corruption via GDB**
+**Failure Tests: Memory and State Corruption via GDB**
 
-The test suite validates failure detection for all three algorithms:
+The test suite validates failure detection for all three algorithms and Abraham progress-state corruption:
 
-- ``test_ram_march_a_error``: breaks at ``bist_ram_test_march_a_step2``
-- ``test_ram_march_x_error``: breaks at ``bist_ram_test_march_x_step2``
-- ``test_ram_abraham_error``: breaks at ``bist_ram_test_abraham_seq1``
+- ``test_ram_march_a_error``: breaks at ``bist_ram_test_march_a_step2`` and writes ``0xFF`` to ``_bist_ram_test_start``
+- ``test_ram_march_x_error``: breaks at ``bist_ram_test_march_x_step2`` and writes ``0xFF`` to ``_bist_ram_test_start``
+- ``test_ram_abraham_error``: breaks at ``bist_ram_test_abraham_seq1`` and writes ``0xFF`` to ``_bist_ram_test_start``
+- ``test_ram_abraham_magic_error``: breaks at ``bist_ram_test_abraham`` and writes ``0x0`` to ``abraham_progress.magic``
 
 **GDB Fault Injection Script:**
 
@@ -1052,28 +1055,26 @@ The test suite validates failure detection for all three algorithms:
     # Connect to QEMU debug server
     target remote :1234
 
-    # Set temporary breakpoint at algorithm verification label
-    # (bist_ram_test_march_a_step2, bist_ram_test_march_x_step2, or bist_ram_test_abraham_seq1)
+    # Set temporary breakpoint at algorithm verification label or entry point
+    # (bist_ram_test_march_a_step2, bist_ram_test_march_x_step2,
+    #  bist_ram_test_abraham_seq1, or bist_ram_test_abraham)
     tb <test_breakpoint>
     continue
 
-    # Corrupt memory to cause pattern mismatch
+    # Corrupt memory or progress magic to trigger BIST_ESP_RAM_TEST_ERR
     commands
-        set _bist_ram_test_start=0xFF
+        set <symbol>=<injected_value>
         continue
     end
 
 **Fault Injection Method:**
 
-1. GDB sets breakpoint during RAM pattern verification (e.g. step 2: Read 0, Write 1, or Abraham sequence 1)
-2. When hit, writes ``0xFF`` to the first word of the test region via the linker
-   symbol ``_bist_ram_test_start`` (the local pointer ``start_addr`` is optimized
-   into a register by ``-Os`` and is not accessible to GDB)
-3. Test continues and reads memory, expecting the all-zeros pattern written in initialization
-4. Mismatch detected, returns ``BIST_ESP_RAM_TEST_ERR``
-5. Test prints failure report for the specific algorithm
+1. For pattern-mismatch tests, GDB breaks during RAM pattern verification (step 2 or Abraham sequence 1) and writes ``0xFF`` to ``_bist_ram_test_start`` (the local pointer ``start_addr`` is optimized into a register by ``-Os`` and is not accessible to GDB).
+2. For progress-state corruption, GDB breaks at ``bist_ram_test_abraham`` and clears ``abraham_progress.magic`` to ``0x0``.
+3. Test continues and detects either the memory pattern mismatch or the invalid magic word, returning ``BIST_ESP_RAM_TEST_ERR``.
+4. Test prints the failure report for the specific test case.
 
-**Test Coverage:** 3 test cases (March A, March X, and Abraham algorithms)
+**Test Coverage:** 4 test cases (March A, March X, Abraham pattern mismatch, and Abraham progress magic corruption)
 
 **Expected Output per Test:**
 
@@ -1099,13 +1100,15 @@ Hardware Validation
 1. Flash firmware to device
 2. Run ``pytest pytest_device_ram_test.py``
 3. Application runs ``bist_ram_test_march_a()``, ``bist_ram_test_march_x()``,
-   ``bist_ram_test_abraham()``, and ``bist_ram_test_abraham_full()``
-4. All algorithms verify RAM patterns
+   ``bist_ram_test_abraham()``, ``bist_ram_test_abraham_full()``, and
+   ``bist_ram_test_abraham_get_progress()``
+4. All algorithms verify RAM patterns and schedule progress reporting
 5. Serial output captured and validated
 
 **Expected Behavior:**
 
 - March A, March X, and Abraham tests pass on real hardware
+- Abraham progress API reports valid schedule geometry and increment counters
 - No stuck-at, coupling, or address decoder faults detected
 - RAM backup/restore prevents data loss during test
 
@@ -2564,10 +2567,41 @@ Clock Math (``tests/unit/clock_math``)
 
     All bist_clock_math tests passed
 
+RAM Schedule Arithmetic (``tests/unit/ram_schedule``)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+**Test Script:** ``tests/unit/ram_schedule/test_bist_ram_schedule.c``
+
+**Execution:**
+
+1. Build and run on the host:
+
+   .. code-block:: bash
+
+      cmake -S tests/unit/ram_schedule -B build/ram_schedule_test
+      cmake --build build/ram_schedule_test
+      ctest --test-dir build/ram_schedule_test --output-on-failure
+
+2. Exercises schedule calculation and validation functions in ``bist_ram_schedule.h``:
+
+   - ``bist_ram_abraham_partitions()``: Ceiling division, single-word spans, and zero-size partition rejection.
+   - ``bist_ram_abraham_pairs_total()``: :math:`C(N, 2)` pair counts, single-partition handling, 32-bit wrap survival for :math:`N = 65537`, and rejection of :math:`N > \text{BIST\_RAM\_ABRAHAM\_MAX\_PARTITIONS}` (92682).
+   - ``bist_ram_abraham_pair_valid()``: Schedule bounds check, rejection of out-of-order or equal indices, and rejection of all-ones and all-zeros corrupted pair indices.
+   - ``bist_ram_abraham_pair_advance()``: Full-cycle traversal across multiple partition counts (2 to 8, and 64 partitions), verifying lexicographical ordering without omission, and wrapping after exactly :math:`C(N, 2)` steps.
+   - Incremental multi-cycle advancement: Validates pair and wrap counters over successive single-pair calls.
+
+**Rationale:** The on-target RAM test application tests the linker-defined DRAM region. On targets with large SRAM spans and hundreds of partitions, a complete :math:`C(N, 2)` cycle requires tens of thousands of calls, which exceeds bounded CI test timeouts. The host unit test exhaustively exercises all schedule arithmetic, boundary conditions, and wrap behavior independently of hardware execution time.
+
+**Expected Output:**
+
+.. code-block::
+
+    All bist_ram_schedule tests passed
+
 Validation Summary
 ------------------
 
 - QEMU covers CPU regs, CSRs, stack, RAM, flash, PC, watchdog, windowed WDT, and esp_timer with deterministic fault injection where applicable.
 - Hardware covers all modules including OpenOCD/GDB FAIL cases; clock, GPIO, and ADC are hardware-only; watchdog requires two-boot sequence; windowed WDT and esp_timer have dedicated test applications.
-- Host unit tests cover the clock deviation math helper (``xtal_deviation_percent``).
+- Host unit tests cover the clock deviation math helper (``xtal_deviation_percent``) and Abraham RAM schedule arithmetic (``bist_ram_schedule.h``).
 - Fault injections uniformly use temporary breakpoints and value corruption to assert FAIL paths.

@@ -230,21 +230,27 @@ Flash CRC Test (IEC 60730 ID: 4.1)
 RAM Test (IEC 60730 ID: 4.2)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-**Requirement**: Variable memory testing using March A, March X, and Abraham (H.2.19.1) algorithms.
+**Requirement**: Variable memory testing per IEC 60730 Table H.1 Item 4.2:
 
-**Design**: ``src/bist/core/memory/bist_ram.c`` (``bist_ram_test_march_a()``, ``bist_ram_test_march_x()``, ``bist_ram_test_abraham()``, ``bist_ram_test_abraham_full()``; :ref:`ram-test`)
+- **Class B**: Static memory test for DC faults per H.2.19.6 using March A (3 steps) and March X (5 steps).
+- **Class C**: Detection of DC faults and dynamic cross links (coupling faults) per H.2.19.1 using the 10-element (30 operations per cell) Abraham algorithm with time-division partition pairs and schedule progress tracking.
+
+**Design**: ``src/bist/core/memory/bist_ram.c``, ``src/bist/core/memory/include/bist_ram_schedule.h``, ``src/bist/core/memory/include/bist_ram.h`` (``bist_ram_test_march_a()``, ``bist_ram_test_march_x()``, ``bist_ram_test_abraham()``, ``bist_ram_test_abraham_full()``, ``bist_ram_test_abraham_reset()``, ``bist_ram_test_abraham_get_progress()``; :ref:`ram-test`)
 
 **Test Implementation**:
 
-- QEMU: ``tests/ram_test/pytest_qemu_ram_test.py`` (March A, March X, and Abraham pass + GDB memory corruption)
-- Hardware: ``tests/ram_test/pytest_device_ram_test.py`` (algorithm execution on target DUT + GDB memory corruption)
+- Host Unit Test: ``tests/unit/ram_schedule/test_bist_ram_schedule.c`` (validates partition ceiling arithmetic, :math:`C(N, 2)` pair counts, ``BIST_RAM_ABRAHAM_MAX_PARTITIONS`` overflow handling, pair validity, corrupted index rejection, and complete schedule traversal)
+- QEMU: ``tests/ram_test/pytest_qemu_ram_test.py`` (March A, March X, Abraham single-pair, Abraham full-schedule, and Abraham progress API pass + GDB memory and progress-magic corruption)
+- Hardware: ``tests/ram_test/pytest_device_ram_test.py`` (algorithm execution on target DUT, progress verification, and GDB memory corruption)
+- Metrics: ``tests/metrics/main.c`` (outputs schedule geometry and execution timings for fault detection time sizing)
 
 **Test Results**:
 
+- Host Unit Test: ``build/ram_schedule_test/`` (registered as ``test_ram_schedule_unit`` in CI)
 - QEMU: ``tests/ram_test/build/tests/{IDF_TARGET_PATH_NAME}_qemu_report.xml``
 - Hardware: ``tests/ram_test/build/tests/{IDF_TARGET_PATH_NAME}_device_report.xml``
 
-**Coverage**: 3 algorithms × 2 test cases (pass + fail) + 1 full-schedule pass = 7 test cases total.
+**Coverage**: 3 algorithms × 2 test cases (pass + fail) + 1 full-schedule pass + 1 progress API verification + 1 progress-magic corruption fail + 1 host unit test suite = 10 verification items total.
 
 Stack Overflow Test (IEC 60730 ID: 4.2)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

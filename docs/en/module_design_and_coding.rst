@@ -826,10 +826,10 @@ Abraham (IEC 60730-1 H.2.19.1)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 The Abraham algorithm implements the IEC 60730-1 Annex H H.2.19.1 variable-memory
-test, providing coverage for stuck-at faults (SAF), transition faults (TF),
-coupling faults (CF), and address decoder faults (AF).
+test, providing Class C coverage for stuck-at faults (SAF), transition faults (TF),
+dynamic cross links and coupling faults (CF), and address decoder faults (AF).
 
-- **Sequence (10 elements, 30n operations):**
+- **Sequence (10 elements, 30 operations per cell):**
 
   | ``↕(w0)``
   | ``↓(r0,w1)  ↑(r1)``   — Sequence 1
@@ -842,27 +842,61 @@ coupling faults (CF), and address decoder faults (AF).
   | ``↑(r1,w0,w1)  ↑(r1)`` — Sequence 7
   | ``↓(r1,w0,w1)  ↑(r1)`` — Sequence 8
 
-- **Word-Oriented Memory (WOM) variant:** Uses ``0x00000000`` (w0) and ``0xFFFFFFFF`` (w1)
-  as data backgrounds for inter-word coupling detection.
+- **Word-Oriented Memory (WOM) variant:** The implementation uses 32-bit word patterns
+  ``0x00000000`` (w0) and ``0xFFFFFFFF`` (w1) as data backgrounds. This detects
+  inter-word coupling faults between any cell in partition A and any cell in partition B.
 
-- **Time-Division Partition Pairs:** The test region is divided into N partitions whose
-  size is set by ``CONFIG_ESP_BIST_RAM_PARTITION_SIZE`` (default 512 words = 2 KiB).
-  Each invocation of ``bist_ram_test_abraham()`` tests one pair ``(mi, mj)`` where
-  ``i < j``. Over C(N,2) successive calls, all pairs are tested, providing equivalent
-  coupling coverage to a full-region run without requiring a full-RAM backup buffer.
-  Increasing the partition size reduces N and thus the quadratic pair count.
+- **Time-Division Partition Pairs Schedule:** The test region is divided into N partitions
+  whose size is set by ``CONFIG_ESP_BIST_RAM_PARTITION_SIZE`` (default 512 words = 2 KiB).
+  Schedule arithmetic in ``bist_ram_schedule.h`` calculates:
 
-- **Backup model:** Two partitions are backed up simultaneously into a buffer of
-  ``2 × CONFIG_ESP_BIST_RAM_PARTITION_SIZE`` words in ``.dram0.safe_ram``. On failure,
-  both are restored before returning the error code.
+  - Partition count: ``bist_ram_abraham_partitions()`` uses ceiling division
+    ``(words / partition_words) + ((words % partition_words) != 0)``.
+  - Total pair count: ``bist_ram_abraham_pairs_total()`` calculates
+    :math:`C(N, 2) = \frac{N(N - 1)}{2}`. If :math:`N = 1`, the function returns 1.
+  - Overflow limit: The constant ``BIST_RAM_ABRAHAM_MAX_PARTITIONS = 92682`` bounds N so
+    that :math:`C(N, 2)` does not exceed ``UINT32_MAX``.
+  - Sizing validation: A compile-time ``_Static_assert`` and Kconfig range check enforce
+    that ``CONFIG_ESP_BIST_RAM_PARTITION_SIZE`` is between 1 and 1024 words.
 
-- **Fault Coverage:** Detects SAF, TF, CF (including inter-partition coupling between
-  the tested pair), and AF. More comprehensive than March X for coupling fault detection.
+  Each invocation of ``bist_ram_test_abraham()`` tests one pair ``(i, j)`` with ``i < j``
+  and advances the pair index lexicographically via ``bist_ram_abraham_pair_advance()``.
+  Over :math:`C(N, 2)` successive calls, all pairs are tested, providing complete
+  inter-partition coupling coverage across the memory span.
 
-- **Usage in ESP-BIST:** Used for thorough post-boot RAM verification where H.2.19.1
-  coupling and address decoder fault coverage is required. ``bist_ram_test_abraham_full()``
-  runs the complete pair schedule. ``bist_ram_test_abraham()`` tests one pair per call
-  for WDT-friendly runtime usage.
+- **Backup model:** Two partitions are backed up into ``backup_chunk``
+  (``2 × CONFIG_ESP_BIST_RAM_PARTITION_SIZE`` words) in ``.dram0.safe_ram``. On failure,
+  both partitions are restored before returning ``BIST_ESP_RAM_TEST_ERR``.
+
+- **Schedule State and Integrity Check:** Schedule indices and coverage progress
+  counters are stored in ``struct abraham_progress_state`` in initialized
+  ``.dram0.data`` (below ``_bist_ram_test_start``), pre-initialized at boot with
+  a magic word and pair ``(0, 1)``.
+
+  On each call, ``bist_ram_test_abraham()`` and
+  ``bist_ram_test_abraham_get_progress()`` verify the magic word and check that
+  the stored pair indices lie within valid schedule bounds via
+  ``bist_ram_abraham_pair_valid()``. Either a corrupted magic word or
+  out-of-range pair indices cause an immediate ``BIST_ESP_RAM_TEST_ERR`` return.
+
+- **Progress and Coverage Tracking API:**
+
+  - ``bist_ram_test_abraham()``: Tests one partition pair and advances the schedule.
+  - ``bist_ram_test_abraham_full()``: Resets the schedule and executes all :math:`C(N, 2)`
+    pairs in sequence for complete post-boot verification.
+  - ``bist_ram_test_abraham_reset()``: Resets pair indices to ``(0, 1)`` and clears
+    progress counters.
+  - ``bist_ram_test_abraham_get_progress(bist_ram_abraham_progress_t *out)``: Returns
+    a progress snapshot containing ``partition_words``, ``num_partitions``,
+    ``total_pairs``, ``next_pair_i``, ``next_pair_j``, ``pairs_completed``, and
+    ``cycles_completed``.
+
+- **Fault Coverage:** Detects SAF, TF, CF (inter-partition coupling between cells in tested
+  pairs), and AF per IEC 60730-1 Annex H H.2.19.1 (Class C variable memory requirement).
+
+- **Usage in ESP-BIST:** Standalone Class C builds call ``bist_ram_test_abraham_full()``
+  at post-boot and ``bist_ram_test_abraham()`` at runtime. IDF and Zephyr Class B
+  builds run March A and March X only.
 
 Module API
 ^^^^^^^^^^
@@ -870,13 +904,11 @@ Module API
 .. metrics-table:: tests/metrics/build/tests/{IDF_TARGET_PATH_NAME}_metrics.json
    :functions: bist_ram_test_march_a, bist_ram_test_march_x, bist_ram_test_abraham, bist_ram_test_abraham_full
 
-
-
 .. note::
 
    Abraham execution cost depends on ``CONFIG_ESP_BIST_RAM_PARTITION_SIZE``:
    a single pair scales with the partition size, and
-   ``bist_ram_test_abraham_full()`` scales with the number of pairs C(N, 2),
+   ``bist_ram_test_abraham_full()`` scales with the number of pairs :math:`C(N, 2)`,
    where N is the number of partitions in the tested region. March A and
    March X walk the whole region.
 
@@ -884,9 +916,10 @@ Module API
 
    March A and March X back up one chunk of
    ``CONFIG_ESP_BIST_RAM_PARTITION_SIZE`` words at a time into
-   ``backup_chunk`` (``2 × CONFIG_ESP_BIST_RAM_PARTITION_SIZE`` words).
-   The standalone default is 512 words. Unlike Abraham, only one partition
-   is backed up per pass.
+   ``backup_chunk``. With ``CONFIG_ESP_BIST_RAM_ABRAHAM_TEST`` that buffer
+   holds two partitions so a pair can be restored; Class B builds
+   (ESP-IDF and Zephyr) keep one partition. The standalone default
+   partition is 512 words.
 
 Source Files
 ^^^^^^^^^^^^
@@ -900,7 +933,13 @@ Source Files
      - MD5
    * - ``src/bist/core/memory/bist_ram.c``
      - v1.1.0
-     - bbc08b4336b728e1a3589fc29fbcf95a
+     - c9850f3e8fb1bf332884721d95371302
+   * - ``src/bist/core/memory/include/bist_ram.h``
+     - v1.1.0
+     - 9fd44d6469381c2c16eaa78a8e8392e7
+   * - ``src/bist/core/memory/include/bist_ram_schedule.h``
+     - v1.1.0
+     - 1214af3f011874565a006bb78d04c26d
 
 Stack-Pointer Relocation (Safe Stack)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -927,17 +966,18 @@ under-test region overflows that range. Subtracting two address-taken boundary
 symbols avoids the relocation entirely.
 
 To eliminate this class of failure the public entry points ``bist_ram_test_march_a()``,
-``bist_ram_test_march_x()``, and ``bist_ram_test_abraham()`` relocate the stack pointer
-into a 256-byte buffer (``ram_test_stack``) placed in ``.dram0.safe_ram`` — the same
-linker section that holds ``backup_chunk``.  Because ``.dram0.safe_ram`` sits **below**
-``_bist_ram_test_start``, the march algorithm never writes to the relocated stack, and the full
-linker-defined region — including the normal stack — is tested.
+``bist_ram_test_march_x()``, ``bist_ram_test_abraham()``, and ``bist_ram_test_abraham_full()``
+relocate the stack pointer into a 256-byte buffer (``ram_test_stack``) placed in
+``.dram0.safe_ram`` — the same linker section that holds ``backup_chunk``. Because
+``.dram0.safe_ram`` is located **below** ``_bist_ram_test_start``, the march algorithm
+never writes to the relocated stack, and the full linker-defined region — including the
+normal stack — is tested.
 
 Before ``run_on_safe_stack()`` switches SP to ``ram_test_stack``, each public entry point
 destructively tests ``backup_chunk`` and ``ram_test_stack`` in place using the steps of the
 requested algorithm (March A, March X, or Abraham). Because neither buffer holds live state
-prior to stack relocation, this pre-march check verifies that ``.dram0.safe_ram`` itself has
-no stuck-at or coupling faults before live RAM is backed up into it.
+prior to stack relocation, this pre-march check verifies that ``backup_chunk`` and
+``ram_test_stack`` have no stuck-at or coupling faults before live RAM is backed up into them.
 
 The relocation is performed by ``run_on_safe_stack()``, a thin wrapper that:
 
