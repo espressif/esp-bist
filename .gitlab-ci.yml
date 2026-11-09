@@ -336,6 +336,20 @@ test_clock_math_unit:
     - cmake --build build/clock_math_test
     - ctest --test-dir build/clock_math_test --output-on-failure
 
+test_ram_schedule_unit:
+  stage: Lint
+  image: $CI_DOCKER_REGISTRY/espressif/esp-bist/build-env-3
+  before_script: []
+  tags: [build]
+  rules:
+    - if: '"$[[ inputs.run_build_docs ]]" == "true"'
+      when: never
+    - when: always
+  script:
+    - cmake -S tests/unit/ram_schedule -B build/ram_schedule_test
+    - cmake --build build/ram_schedule_test
+    - ctest --test-dir build/ram_schedule_test --output-on-failure
+
 pack_idf_component:
   stage: Lint
   image: $CI_DOCKER_REGISTRY/espressif/esp-bist/build-env-3

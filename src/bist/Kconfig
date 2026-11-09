@@ -178,6 +178,7 @@ config ESP_BIST_RAM_PARTITION_SIZE
     depends on ESP_BIST_MEMORY_RAM_TEST
     default 256 if IDF_ESP_BIST_COMPONENT || ZEPHYR_ESP_BIST_MODULE
     default 512
+    range 1 1024
     help
         Chunk size, in 32-bit words, for March A and March X on the
         standalone image and the companion. A smaller partition makes

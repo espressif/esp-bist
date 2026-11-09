@@ -10,6 +10,7 @@ def test_ram_success(qemu_instance, target):
         "test_BIST_ram_march_x",
         "test_BIST_ram_abraham",
         "test_BIST_ram_abraham_full",
+        "test_BIST_ram_abraham_progress",
     ]
     expected_outputs = [f"{test}:PASS" for test in tests_names]
     output_lines = []
@@ -43,6 +44,7 @@ def ram_error_test(
     test_bp,
     injected_value,
     ignore_count=2,
+    symbol="_bist_ram_test_start",
 ):
     qemu, qemu_process, output_queue = qemu_debug_instance
     gdb = gdb_instance
@@ -56,11 +58,11 @@ def ram_error_test(
     tb {}
     ignore $bpnum {}
     commands
-        set _bist_ram_test_start={}
+        set {}={}
         continue
     end
     continue
-    """.format(test_bp, ignore_count, injected_value)
+    """.format(test_bp, ignore_count, symbol, injected_value)
     gdb_process = gdb_instance.attach(script)
     try:
         # Attempt to read all current output from QEMU
@@ -108,4 +110,16 @@ def test_ram_abraham_error(qemu_debug_instance, gdb_instance, target):
         "bist_ram_test_abraham_seq1",
         "0xFF",
         ignore_count=1,
+    )
+
+
+def test_ram_abraham_magic_error(qemu_debug_instance, gdb_instance, target):
+    ram_error_test(
+        qemu_debug_instance,
+        gdb_instance,
+        "test_BIST_ram_abraham",
+        "bist_ram_test_abraham",
+        "0x0",
+        ignore_count=0,
+        symbol="abraham_progress.magic",
     )
