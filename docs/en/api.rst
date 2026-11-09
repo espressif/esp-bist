@@ -57,6 +57,7 @@ ADC Tests
 ---------
 
 .. include-build-file:: inc/bist_adc.inc
+.. include-build-file:: inc/bist_adc_reciprocal.inc
 
 Utilities & Metrics
 -------------------

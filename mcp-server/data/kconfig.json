@@ -302,12 +302,32 @@
   {
     "name": "ESP_BIST_ADC_TEST",
     "type": "bool",
-    "default": "n",
-    "depends_on": "!IDF_ESP_BIST_COMPONENT && !ZEPHYR_ESP_BIST_MODULE",
-    "help": "Enable tests for the ADC pins.",
+    "default": "ESP_BIST_ADC_TEST_STATIC",
+    "depends_on": "ESP_BIST_ADC_TEST",
+    "help": "Select which ADC test to use.",
     "menu": "ESP-BIST Tests",
     "range": "",
     "prompt": "ADC Test"
+  },
+  {
+    "name": "ESP_BIST_ADC_TEST_STATIC",
+    "type": "bool",
+    "default": "",
+    "depends_on": "",
+    "help": "Use the static ADC plausibility tests.\nMatches IEC60730 Table H.1 component 7.2 for Class B.",
+    "menu": "ESP-BIST Tests",
+    "range": "",
+    "prompt": "Static Test"
+  },
+  {
+    "name": "ESP_BIST_ADC_TEST_RECIPROCAL",
+    "type": "bool",
+    "default": "",
+    "depends_on": "ESP_BIST_MULTICORE",
+    "help": "Use the reciprocal tests for the ADC.\nMatches IEC60730 Table H.1 component 7.2 for Class C,\nbut requires dual-core support (currently only ESP32-P4) and standalone build.",
+    "menu": "ESP-BIST Tests",
+    "range": "",
+    "prompt": "Reciprocal Tests"
   },
   {
     "name": "ESP_BIST_WATCHDOG_TEST",

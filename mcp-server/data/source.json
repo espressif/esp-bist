@@ -639,6 +639,33 @@
     "content_type": "source"
   },
   {
+    "function_name": "verify_adc_input_job",
+    "body": "static void verify_adc_input_job(void *arg)\n{\n    volatile bist_adc_input_result_t *result = (volatile bist_adc_input_result_t *)arg;\n\n    if (result == NULL) {\n        return;\n    }\n\n    result->status = (uint32_t)verify_adc_input(&bist_adc_input_shared_results[0],\n                                                &bist_adc_input_shared_results[1]);\n}",
+    "file": "src/bist/core/io/bist_adc_reciprocal.c",
+    "line_start": 118,
+    "line_end": 128,
+    "module": "io",
+    "content_type": "source"
+  },
+  {
+    "function_name": "adc_channel_invalid",
+    "body": "static int adc_channel_invalid(adc_channel_t channel)\n{\n    unsigned chan = (unsigned)channel;\n\n#if SOC_ADC_PERIPH_NUM == 1\n    return chan >= ADC_LL_CHANNEL_NUM(0);\n#elif SOC_ADC_PERIPH_NUM == 2\n    return chan >= ADC_LL_CHANNEL_NUM(0) && chan >= ADC_LL_CHANNEL_NUM(1);\n#else\n# error \"SOC_ADC_PERIPH_NUM is neither 1 nor 2\"\n#endif\n}",
+    "file": "src/bist/core/io/bist_adc_reciprocal.c",
+    "line_start": 131,
+    "line_end": 142,
+    "module": "io",
+    "content_type": "source"
+  },
+  {
+    "function_name": "bist_adc_input_reciprocal_test",
+    "body": "bist_esp_err_t bist_adc_input_reciprocal_test(adc_oneshot_unit_handle_t handle, adc_channel_t channel)\n{\n    volatile bist_adc_input_result_t *test_result_core_0 = &bist_adc_input_shared_results[0];\n    volatile bist_adc_input_result_t *test_result_core_1 = &bist_adc_input_shared_results[1];\n    bist_esp_err_t status;\n    bist_esp_err_t ret;\n\n    if (handle == NULL) {\n        ESP_LOGE(TAG, \"ADC handle is NULL\");\n        return BIST_ESP_ADC_TEST_ERR;\n    }\n\n    if (adc_channel_invalid(channel)) {\n        ESP_LOGE(TAG, \"ADC channel error: %d\", (int)channel);\n        return BIST_ESP_ADC_TEST_ERR;\n    }\n\n    s_adc_input_handle = handle;\n    s_adc_input_channel = channel;\n\n    /* Sample on core 0 */\n    bist_adc_input_sample_job((void *)test_result_core_0);\n    if (test_result_core_0->status != (uint32_t)BIST_ESP_OK) {\n        ESP_LOGE(TAG, \"Core 0 could not sample ADC channel %d\", (int)channel);\n        return BIST_ESP_ADC_TEST_ERR;\n    }\n\n    /* Sample on core 1 */\n    ret = bist_multicore_call(1, bist_adc_input_sample_job, (void *)test_result_core_1);\n    if (ret != BIST_ESP_OK) {\n        ESP_LOGE(TAG, \"Sampling dispatch to core 1 failed (%d)\", (int)ret);\n        return BIST_ESP_ADC_TEST_ERR;\n    }\n    if (test_result_core_1->status != (uint32_t)BIST_ESP_OK) {\n        ESP_LOGE(TAG, \"Core 1 could not sample ADC channel %d\", (int)channel);\n        return BIST_ESP_ADC_TEST_ERR;\n    }\n\n    /* Cross-validate both samples on core 1 */\n    BIST_ADD_LABEL(\"bist_adc_input_verify_core0_on_core1\");\n    ret = bist_multicore_call(1, verify_adc_input_job, (void *)test_result_core_1);\n    if (ret != BIST_ESP_OK) {\n        ESP_LOGE(TAG, \"Cross-check dispatch to core 1 failed (%d)\", (int)ret);\n        return BIST_ESP_ADC_TEST_ERR;\n    }\n    if (test_result_core_1->status != (uint32_t)BIST_ESP_OK) {\n        ESP_LOGE(TAG, \"ADC channel %d rejected on core 1: raw %u on core 0, %u on core 1\",\n                 (int)channel, (unsigned)test_result_core_0->raw, (unsigned)test_result_core_1->raw);\n        return BIST_ESP_ADC_TEST_ERR;\n    }\n\n    /* Cross-validate both samples on core 0 */\n    BIST_ADD_LABEL(\"bist_adc_input_verify_core1_on_core0\");\n    status = verify_adc_input(test_result_core_0, test_result_core_1);\n    if (status != BIST_ESP_OK) {\n        ESP_LOGE(TAG, \"ADC channel %d rejected on core 0: raw %u on core 0, %u on core 1\",\n                 (int)channel, (unsigned)test_result_core_0->raw, (unsigned)test_result_core_1->raw);\n        return BIST_ESP_ADC_TEST_ERR;\n    }\n\n    return BIST_ESP_OK;\n}",
+    "file": "src/bist/core/io/bist_adc_reciprocal.c",
+    "line_start": 144,
+    "line_end": 205,
+    "module": "io",
+    "content_type": "source"
+  },
+  {
     "function_name": "bist_gpio_set_and_check_level",
     "body": "static bist_esp_err_t bist_gpio_set_and_check_level(gpio_num_t gpio_num, int set_level)\n{\n    if (gpio_set_level(gpio_num, set_level) != ESP_OK) {\n        ESP_LOGE(TAG, \"Failed to set GPIO %d to %d\", gpio_num, set_level);\n        return BIST_ESP_IO_TEST_ERR;\n    }\n\n    volatile int level = gpio_get_level(gpio_num);\n\n    BIST_ADD_LABEL(\"bist_gpio_output_check\");\n    if (level != set_level) {\n        ESP_LOGE(TAG, \"GPIO %d output test failed, expected level: %d, got: %d\", gpio_num, set_level, level);\n        return BIST_ESP_IO_TEST_ERR;\n    }\n\n    return BIST_ESP_OK;\n}",
     "file": "src/bist/core/io/bist_gpio.c",

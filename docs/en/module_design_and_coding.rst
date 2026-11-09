@@ -2349,15 +2349,21 @@ Coding and Interfaces
 - No interrupts are manipulated by these tests.
 
 .. _adc-plausibility-test:
+.. _analog-io-test:
 
-ADC Plausibility Test
----------------------
+Analog I/O Test
+---------------
 
-ADC Low Level
-^^^^^^^^^^^^^
+The Analog I/O test validates ADC peripheral configuration, conversion paths, and reading plausibility. Two implementations are available based on the safety requirements, and ``CONFIG_ESP_BIST_ADC_TEST_TYPE`` selects one implementation:
+
+- **Static (Single-Core Plausibility)**: Default implementation running on the executing core (``bist_adc.c``). Tests internal pull-down, pull-up, and VREF biasing against expected reference levels.
+- **Reciprocal (Dual-Core Comparison)**: Available on dual-core targets such as ESP32-P4 (``bist_adc_reciprocal.c``). Samples one configured analog input channel on both HP cores and cross-validates the fixed-layout evidence.
+
+Static ADC Low Level Test
+^^^^^^^^^^^^^^^^^^^^^^^^^
 .. blockdiag::
     :scale: 80%
-    :caption: ADC Low Level Test
+    :caption: ADC Low Level Test (Static)
     :align: center
 
     blockdiag {
@@ -2387,21 +2393,19 @@ ADC Low Level
         Success [label = "Return BIST_ESP_OK"];
     }
 
-**ADC Low Level Test:**
+- Creates ADC oneshot unit with ``adc_oneshot_new_unit``.
+- Configures channel with 12 dB attenuation and default bitwidth.
+- Maps ADC channel to GPIO and enables internal pull-down with ``gpio_set_pull_mode``.
+- Waits 10 ms for the pin to settle.
+- Reads raw ADC value with ``adc_oneshot_read``.
+- Verifies raw value is within tolerance of the SoC-specific low reference (``BIST_ADC_LOW_VAL``).
+- Resets GPIO and deletes ADC unit on completion or error.
 
-- Creates ADC oneshot unit with ``adc_oneshot_new_unit``
-- Configures channel with 12 dB attenuation and default bitwidth
-- Maps ADC channel to GPIO and enables internal pull-down with ``gpio_set_pull_mode``
-- Waits 10 ms for the pin to settle
-- Reads raw ADC value with ``adc_oneshot_read``
-- Verifies raw value is within tolerance of the SoC-specific low reference (``BIST_ADC_LOW_VAL``)
-- Resets GPIO and deletes ADC unit on completion or error
-
-ADC High Level
-^^^^^^^^^^^^^^
+Static ADC High Level Test
+^^^^^^^^^^^^^^^^^^^^^^^^^^
 .. blockdiag::
     :scale: 80%
-    :caption: ADC High Level Test
+    :caption: ADC High Level Test (Static)
     :align: center
 
     blockdiag {
@@ -2431,17 +2435,15 @@ ADC High Level
         Success [label = "Return BIST_ESP_OK"];
     }
 
-**ADC High Level Test:**
+- Creates and configures ADC oneshot unit with 12 dB attenuation and default bitwidth.
+- Maps ADC channel to GPIO and enables internal pull-up with ``gpio_set_pull_mode``.
+- Waits 10 ms for the pin to settle.
+- Reads raw ADC value with ``adc_oneshot_read``.
+- Verifies raw value is within ``CONFIG_ESP_BIST_ADC_PERCENT_DEVIATION`` tolerance of the SoC-specific high reference (``BIST_ADC_HIGH_VAL``).
+- Resets GPIO and deletes ADC unit on completion or error.
 
-- Creates and configures ADC oneshot unit (same as low level test)
-- Maps ADC channel which is attenuated ~12 dB for extending measurement range to GPIO and enables internal pull-up with ``gpio_set_pull_mode``
-- Waits 10 ms for the pin to settle
-- Reads raw ADC value with ``adc_oneshot_read``
-- Verifies raw value is within ``CONFIG_ESP_BIST_ADC_PERCENT_DEVIATION`` (configurable tolerance) of the SoC-specific high reference (``BIST_ADC_HIGH_VAL``)
-- Resets GPIO and deletes ADC unit on completion or error
-
-ADC Reference (ESP32-C3 only)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Static ADC Reference Test (ESP32-C3 only)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 .. blockdiag::
     :scale: 80%
     :caption: ADC Reference Test (ESP32-C3)
@@ -2476,24 +2478,76 @@ ADC Reference (ESP32-C3 only)
         Success [label = "Return BIST_ESP_OK"];
     }
 
-**ADC Reference Test (ESP32-C3 only):**
+- Validates ADC unit and channel parameters.
+- Creates and configures ADC oneshot unit.
+- Enables internal VREF output with ``adc_ll_vref_output`` to bias the pin near mid-scale.
+- Waits 10 ms, reads raw value, and verifies it is within ``CONFIG_ESP_BIST_ADC_PERCENT_DEVIATION`` tolerance of ``BIST_ADC_REFERENCE`` (1500).
+- Detects stuck-at-low or stuck-at-high faults that pass the pull-up/pull-down tests alone.
+- Resets GPIO and deletes ADC unit on completion or error.
 
-- Validates ADC unit and channel parameters
-- Creates and configures ADC oneshot unit
-- Enables internal VREF output with ``adc_ll_vref_output`` to bias the pin near mid-scale
-- Waits 10 ms, reads raw value, and verifies it is within ``CONFIG_ESP_BIST_ADC_PERCENT_DEVIATION`` (configurable tolerance) of ``BIST_ADC_REFERENCE`` (1500)
-- Detects stuck-at-low or stuck-at-high faults that pass the pull-up/pull-down tests alone
-- Resets GPIO and deletes ADC unit on completion or error
+Reciprocal Dual-Core ADC Input Test (ESP32-P4)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.. blockdiag::
+    :scale: 80%
+    :caption: ADC Input Test (Reciprocal)
+    :align: center
 
-All tests ensure the ADC channel GPIO is restored to default state after testing to avoid side effects.
+    blockdiag {
+        orientation = portrait;
+        default_fontsize = 16;
+        node_width = 350;
+        node_height = 80;
+        span_width = 100;
+        span_height = 54;
+
+        Start -> CheckArgs [thick];
+        CheckArgs -> Sample0 [label = "Yes", fontsize = 16, thick];
+        Sample0 -> Sample1 [thick];
+        Sample1 -> Verify1 [thick];
+        Verify1 -> Verify0 [thick];
+        Verify0 -> Success [label = "Pass", fontsize = 16, thick];
+
+        CheckArgs -> Error [thick];
+        Sample0 -> Error [thick];
+        Sample1 -> Error [thick];
+        Verify1 -> Error [thick];
+        Verify0 -> Error [label = "Fail", fontsize = 16, thick];
+
+        Start [label = "bist_adc_input_reciprocal_test()\n(HP Core 0 caller)", shape = roundedbox, width = 370];
+        CheckArgs [label = "Valid handle\n& channel?", shape = diamond, width = 340, height = 124];
+        Sample0 [label = "1. Core 0 Sample\nadc_oneshot_read() -> slot 0"];
+        Sample1 [label = "2. Core 1 Sample (IPC)\nadc_oneshot_read() -> slot 1"];
+        Verify1 [label = "3. Core 1 Cross-Check (IPC)\n|raw0 - raw1| <= tolerance"];
+        Verify0 [label = "4. Core 0 Cross-Check (Local)\n|raw0 - raw1| <= tolerance"];
+        Success [label = "Return BIST_ESP_OK", shape = roundedbox, height = 68];
+        Error [label = "Return\nBIST_ESP_ADC_TEST_ERR", shape = roundedbox, width = 310, height = 78];
+    }
+
+For dual-core reciprocal comparison, ESP32-P4 samples one configured analog input channel on both HP cores and cross-validates the evidence:
+
+1. **Local Sample (Core 0)**: Core 0 reads the configured ADC channel via ``adc_oneshot_read()`` into shared SRAM slot 0 (``bist_adc_input_shared_results[0]``).
+2. **Remote Sample (Core 1)**: Core 0 synchronously dispatches sampling of the same channel to HP Core 1 via ``bist_multicore_call()`` into shared SRAM slot 1 (``bist_adc_input_shared_results[1]``).
+3. **Remote Cross-Validation (Core 1)**: Core 0 dispatches verification to Core 1 via ``bist_multicore_call()``, which verifies that both slots completed with ``BIST_ESP_OK`` and that the raw conversion values agree within ``CONFIG_ESP_BIST_ADC_PERCENT_DEVIATION`` tolerance of full scale.
+4. **Local Cross-Validation (Core 0)**: Core 0 runs the same verification locally.
+
+The runtime reciprocal test is non-invasive: it only reads the channel via ``adc_oneshot_read()`` on the caller's pre-configured oneshot unit and does not reconfigure pulls, change attenuation, or reset the pin.
+
+Fixed-Layout Result Buffer
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The reciprocal test exchanges evidence using a fixed-layout structure (``bist_adc_input_result_t``) in statically allocated HP SRAM (``bist_adc_input_shared_results``):
+
+- Exactly 8 bytes per slot (2 slots: Core 0 and Core 1).
+- Contains no pointers, verified at compile time with ``_Static_assert`` on total structure size and field offsets.
+- Contains execution ``status`` (preset to ``BIST_ESP_ADC_TEST_ERR`` before reading) and sampled ``raw`` conversion value.
+
+Fault-injection labels are provided at sampling (``bist_adc_input_sample``) and before each cross-validation (``bist_adc_input_verify_core0_on_core1``, ``bist_adc_input_verify_core1_on_core0``).
 
 Module API
 ^^^^^^^^^^
 
 .. metrics-table:: tests/metrics/build/tests/{IDF_TARGET_PATH_NAME}_metrics.json
-   :functions: bist_adc_low_level_test, bist_adc_high_level_test, bist_adc_reference_test
-
-
+   :functions: bist_adc_low_level_test, bist_adc_high_level_test, bist_adc_reference_test, bist_adc_input_reciprocal_test
 
 Source Files
 ^^^^^^^^^^^^
@@ -2507,23 +2561,25 @@ Source Files
      - MD5
    * - ``src/bist/core/io/bist_adc.c``
      - v1.1.0
-     - a9fc1c017183e904a8bd3b5a77a4d99d
+     - e90ca3294486e9d141d2daa0661abe45
+   * - ``src/bist/core/io/bist_adc_reciprocal.c``
+     - N/A
+     - 8668ece03776a665d56909954e39389c
 
 Coding and Interfaces
 ^^^^^^^^^^^^^^^^^^^^^
-- The ADC test validates unit and channel parameters (on the reference test) and returns explicit error codes on failure.
-- This test uses the ADC oneshot driver (``adc_oneshot_new_unit``, ``adc_oneshot_config_channel``, ``adc_oneshot_read``, ``adc_oneshot_del_unit``), GPIO pull configuration (``gpio_set_pull_mode``, ``gpio_reset_pin``), and on ESP32-C3 the low-level VREF output (``adc_ll_vref_output``).
-- Uses local variables for configuration and state; ADC unit handle is managed through the oneshot driver API.
-- All functions have a single entry and exit. Early returns and a single ``cleanup`` label are used for error handling.
-- Branching is limited to error detection and reading validation. No deep nesting or complex logic.
-- A fixed 10 ms delay bounds settling time before each ADC read.
-- Integer comparisons and tolerance arithmetic are used; tolerance is derived from ``CONFIG_ESP_BIST_ADC_PERCENT_DEVIATION``.
-- No interrupts are used or manipulated by this test.
-- Pointers are used for driver calls and local variables. All pointer usage is explicit and safe.
-- No recursion is used in this test.
-- No goto or label-based jumps are used except for centralized cleanup.
-- Type conversions are only used for driver calls, which are explicit and safe.
-- Division is used only for tolerance calculation with a bounded divisor (100).
+
+- Returns ``BIST_ESP_ADC_TEST_ERR`` on invalid parameters, driver setup failure, multicore dispatch failure, incomplete sampling, or out-of-tolerance readings.
+- ``bist_adc.h`` declares the static plausibility tests (``bist_adc_low_level_test()``, ``bist_adc_high_level_test()``, and on ESP32-C3 ``bist_adc_reference_test()``), while ``bist_adc_reciprocal.h`` declares ``bist_adc_input_reciprocal_test()`` and the fixed-layout result structure. ``src/bist/cmake/sources_stl.cmake`` selects ``bist_adc.c`` or ``bist_adc_reciprocal.c`` based on ``CONFIG_ESP_BIST_ADC_TEST_STATIC`` or ``CONFIG_ESP_BIST_ADC_TEST_RECIPROCAL``.
+- Static tests configure and restore ADC channels using the oneshot driver (``adc_oneshot_new_unit``, ``adc_oneshot_config_channel``, ``adc_oneshot_read``, ``adc_oneshot_del_unit``), GPIO pull configuration (``gpio_set_pull_mode``, ``gpio_reset_pin``), and on ESP32-C3 the low-level VREF output (``adc_ll_vref_output``), with a fixed 10 ms settling delay before reading.
+- Reciprocal mode reads conversion values via ``adc_oneshot_read()`` without modifying unit, channel, or pin configuration.
+- Reciprocal mode depends on ``bist_multicore_call()`` and two fixed-layout static result slots in shared HP SRAM with no embedded pointers, verified with compile-time layout assertions. Only Core 0 initiates dispatch to Core 1.
+- No dynamic memory allocation is used.
+- All functions have a single entry and use early returns for error handling (with a centralized ``cleanup`` label in the static plausibility tests).
+- Branching is limited to parameter, dispatch, and reading checks without deep nesting.
+- No loops or recursion exist in the static or reciprocal ADC test functions.
+- Only integer comparisons, assignments, and integer tolerance arithmetic derived from ``CONFIG_ESP_BIST_ADC_PERCENT_DEVIATION`` (division by bounded constant 100) are used.
+- In static mode, no interrupts are used or manipulated; in reciprocal mode, Core 1 idle wake-up uses a dedicated cross-core software interrupt.
 
 Performance Metrics Collection
 ------------------------------

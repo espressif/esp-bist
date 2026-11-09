@@ -32,7 +32,7 @@ Modules Architecture
 - **Interrupt tests** (``core/interrupt/``): software IRQ source mapping (static single-core walk and dual-core reciprocal comparison) and dual timer-group hardware interrupt delivery
 - **Clock tests** (``core/clock/``): XT WDT 32 kHz monitoring (on SoCs with ``SOC_XT_WDT_SUPPORTED``); main-crystal drift measurement at ``CONFIG_XTAL_FREQ``
 - **WDT tests** (``core/wdt/``): hardware watchdog timeout test and core reset verification
-- **IO tests** (``core/io/``): GPIO output/input and ADC low/high/reference plausibility checks
+- **IO tests** (``core/io/``): GPIO output/input and ADC low/high/reference plausibility checks, plus dual-core reciprocal I/O comparison on supported SoCs
 - **Drivers** (``drivers/``): MWDT/windowed WDT, XT WDT, SYSTIMER, GPIO, and ADC oneshot drivers
 - **Performance Metrics** (``include/bist_metrics.h``): Macro-based Performance Counter CSR interface for measuring CPU cycles, instruction counts, and microarchitectural events during BIST test execution
 - **Multi-core dispatch** (``core/multicore/`` API; shared SoC backend ``soc/common/cpu_multicore.c``): portable ``bist_multicore_call()``; P4 and H4 standalone interrupt-woken workers
@@ -98,8 +98,8 @@ Time-Based Dependencies
 - **Windowed watchdog**: ``CONFIG_ESP_BIST_WDT_WINDOWED_UNDERFLOW_TIMEOUT_US`` enforces minimum feed interval; early feeds flag underflow.
 - **Clock tests**: Measure frequency ratio vs 32.768 kHz; tolerance via ``CONFIG_ESP_BIST_CLOCK_PERCENT_FREQUENCY_DRIFT``.
 - **XT WDT**: Detects 32kHz failure after ~200 cycles.
-- **Runtime tests**: CPU (registers, CSRs, instruction equivalence classes), stack, and PC tests executed within watchdog window; deterministic bounded execution.
-- **Post-boot tests**: Clock, RAM, flash, stack, GPIO, ADC, and interrupt tests run once at startup; integrators ensure total time fits safety goals.
+- **Runtime tests**: CPU (registers, CSRs, instruction equivalence classes), stack, PC, and reciprocal digital and analog I/O tests executed within watchdog window; deterministic bounded execution.
+- **Post-boot tests**: Clock, RAM, flash, stack, static GPIO and ADC plausibility, and interrupt tests run once at startup; integrators ensure total time fits safety goals.
 
 Hardware/Software Interfaces
 ----------------------------
@@ -107,7 +107,7 @@ Hardware/Software Interfaces
 - Clock control via XT WDT (where supported) and ESP timer
 - Flash CRC injection/readback via ``scripts/calculate_crc32.py`` and runtime CRC in ``bist_flash_test`` (dual-core reciprocal comparison on ESP32-P4 when the reciprocal flash test is selected)
 - GPIO configuration and I/O via driver wrappers
-- ADC oneshot configuration and raw reading via driver wrappers
+- ADC oneshot configuration and raw reading via driver wrappers (dual-core reciprocal comparison on supported SoCs such as ESP32-P4 when the reciprocal ADC test is selected)
 - Watchdog APIs for MWDT/windowed and XT WDT callbacks
 - Interrupt controller and matrix for watchdog-related handlers and the interrupt self-test
 

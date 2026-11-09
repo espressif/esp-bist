@@ -118,12 +118,12 @@ The following table provides code coverage information for each BIST module:
      - 3 (output fail, input fail, reciprocal mismatch)
      - :doc:`software_validation` (Digital I/O Test)
 
-   * - ADC Plausibility
-     - 3
-     - 3 (100%)
-     - 3 (invalid ADC, pull-down, pull-up; +1 VREF C3)
-     - Hardware-only
-     - :doc:`software_validation` (ADC Test)
+   * - Analog I/O
+     - 4
+     - 4 (100%)
+     - Hardware-only: 3 (invalid ADC, low level, high level; +1 VREF on C3); 2 reciprocal on dual-core targets such as P4 (cross-validation, invalid args)
+     - Hardware-only: 2 (low fail, high fail; +1 VREF fail on C3); 2 reciprocal on dual-core targets such as P4 (core 1 mismatch, core 0 mismatch)
+     - :doc:`software_validation` (Analog I/O Test)
 
 Coverage Metrics
 ^^^^^^^^^^^^^^^^
@@ -237,10 +237,10 @@ Requirements Coverage Matrix
      - ``tests/digital_io_test/build/tests/*_report.xml``, ``tests/digital_io_test_reciprocal/build/tests/*_report.xml``
 
    * - 7.2
-     - Analog I/O Plausibility
-     - ``bist_adc_low_level_test()``, ``bist_adc_high_level_test()``, ``bist_adc_reference_test()``
-     - Hardware-only (invalid ADC parameter rejection, pull-down, pull-up, VREF on ESP32-C3)
-     - ``tests/analog_io_test/build/tests/*_report.xml``
+     - Analog I/O (Static & Reciprocal)
+     - ``bist_adc_low_level_test()``, ``bist_adc_high_level_test()``, ``bist_adc_reference_test()`` (static), or ``bist_adc_input_reciprocal_test()`` (reciprocal on dual-core targets such as P4)
+     - Hardware-only (static pull-down/pull-up/VREF plausibility on target hardware; reciprocal dual-core validation on targets such as ESP32-P4)
+     - ``tests/analog_io_test/build/tests/*_report.xml``, ``tests/analog_io_test_reciprocal/build/tests/*_report.xml``
 
 Coverage Gaps and Justification
 --------------------------------
@@ -252,7 +252,7 @@ Known Coverage Limitations
 
 2. **GPIO Tests (Hardware-Only)**: GPIO pad drivers and input buffers require physical silicon routing; validated on device via ``tests/digital_io_test/`` and ``tests/digital_io_test_reciprocal/``.
 
-3. **ADC Tests (Hardware-Only)**: ADC conversion and internal biasing (pull-down, pull-up, VREF) require physical analog silicon; validated on device via ``tests/analog_io_test/``.
+3. **ADC Tests (Hardware-Only)**: ADC conversion, internal biasing (pull-down, pull-up, VREF), and dual-core sampling require physical analog silicon; validated on device via ``tests/analog_io_test/`` and ``tests/analog_io_test_reciprocal/``.
 
 4. **Hardware Interrupt Path (TIMG)**: QEMU does not support Timer Group 0/1 hardware alarms used by ``bist_hardware_interrupt_test()``. The software interrupt source map path is validated in QEMU (including fault injection); the dual-TIMG hardware path is validated on physical devices.
 

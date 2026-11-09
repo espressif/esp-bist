@@ -72,9 +72,9 @@ The ESP-BIST library implements on-startup and runtime self-tests and monitoring
 
    * - 7.2
      - Analog I/O
-     - Verifies ADC configuration and plausibility of analog readings
+     - Verifies ADC configuration and analog reading plausibility (static single-core checks or dual-core reciprocal comparison on supported SoCs such as ESP32-P4)
      - ADC misconfiguration, stuck-at faults, conversion path failures, unexpected analog HW state
-     - :ref:`adc-plausibility-test`
+     - :ref:`analog-io-test`
 
 This table provides direct traceability between each implemented safety function, IEC 60730 standard component identifiers, and the classes of faults each test is intended to control, supporting certification and safety case documentation.
 
@@ -124,7 +124,7 @@ The BIST library interfaces with hardware through a HAL layer; low-level access 
 - **Clock control and RTC** (``components/esp_hw_support/esp_clk.c``, ``soc/rtc.h``): CPU frequency, APB frequency, XTAL frequency queries, and RTC clock calibration for the main-crystal test and, where ``SOC_XT_WDT_SUPPORTED`` is set, the 32 kHz crystal-fail test
 - **Flash memory mapping and CRC regions** (``src/bist/core/memory/bist_flash.c``, ``src/bist/core/memory/bist_flash_reciprocal.c``, ``scripts/calculate_crc32.py``): Post-build CRC32 injection into reserved flash sections and runtime readback/validation of ``.flash.text`` and ``.flash.rodata`` sections
 - **GPIO and peripheral registers** (``src/bist/drivers/gpio.c``, ``hal/gpio_hal.h``): GPIO configuration, level setting/reading, pull-up/pull-down control for digital I/O plausibility tests
-- **ADC oneshot driver** (``src/bist/drivers/adc_oneshot.c``, ``src/bist/core/io/bist_adc.c``): ADC unit configuration, channel setup, raw reading, and GPIO pull control for analog I/O plausibility tests
+- **ADC oneshot driver** (``src/bist/drivers/adc_oneshot.c``, ``src/bist/core/io/bist_adc.c``, ``src/bist/core/io/bist_adc_reciprocal.c``): ADC unit configuration, channel setup, raw reading, and GPIO pull control for static analog I/O plausibility tests, or dual-core channel sampling on supported SoCs (ESP32-P4) when the reciprocal test is selected
 - **Watchdog APIs**:
 
   - Main System Watchdog Timer (MWDT) (``src/bist/drivers/wdt.c``, ``hal/wdt_hal.h``): Hardware watchdog for system monitoring and reset capability
@@ -138,7 +138,7 @@ The BIST library interfaces with hardware through a HAL layer; low-level access 
   - RAM direct access: Direct memory read/write for March A, March X, and Abraham RAM tests (``src/bist/core/memory/bist_ram.c``)
   - RTC memory: RTC memory region for PC test function placement (``src/bist/core/cpu/bist_pc.c``, ``src/bist/core/cpu/bist_pc_reciprocal.c``)
   - Linker-defined memory regions: IRAM, Flash, RTC memory, and (ESP32-P4) TCM sections via linker scripts (``src/soc/{IDF_TARGET_PATH_NAME}/ld/linker.ld``)
-  - Shared HP SRAM (ESP32-P4 reciprocal tests): statically allocated result slots exchanged between HP cores by the CPU register, CSR, PC, interrupt, and flash reciprocal tests
+  - Shared HP SRAM (ESP32-P4 reciprocal tests): statically allocated result slots exchanged between HP cores by the CPU register, CSR, PC, interrupt, flash, GPIO, and ADC reciprocal tests
 
 Build System
 ------------

@@ -96,7 +96,7 @@ The following table maps identified hazards to safety functions, risk levels, an
      - ADC misconfiguration or stuck analog input lines causing incorrect sensor readings
      - Medium
      - 7.2 (Analog I/O)
-     - On supported SoCs, ``bist_adc_low_level_test()`` and ``bist_adc_high_level_test()`` verify ADC configuration and conversion with hardware calibration; on ESP32-C3, ``bist_adc_reference_test()`` adds mid-scale VREF validation
+     - ``bist_adc_low_level_test()`` and ``bist_adc_high_level_test()`` verify ADC configuration and conversion with hardware calibration (plus mid-scale VREF validation via ``bist_adc_reference_test()`` on ESP32-C3); with the reciprocal ADC test selected on dual-core targets (such as ESP32-P4), ``bist_adc_input_reciprocal_test()`` cross-validates raw channel readings across both HP cores
 
 Risk Level Definitions
 ----------------------

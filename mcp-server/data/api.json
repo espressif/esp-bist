@@ -3423,6 +3423,26 @@
     "kconfig_guards": []
   },
   {
+    "function": "bist_adc_input_reciprocal_test",
+    "signature": "bist_esp_err_t bist_adc_input_reciprocal_test(adc_oneshot_unit_handle_t handle, adc_channel_t channel)",
+    "module": "io",
+    "description": "Fixed-layout evidence for the reciprocal ADC input test",
+    "params": [
+      {
+        "name": "handle",
+        "description": "Oneshot unit the caller already created"
+      },
+      {
+        "name": "channel",
+        "description": "Channel the caller already configured on that unit"
+      }
+    ],
+    "returns": "BIST_ESP_OK if both samples completed and agree within tolerance; BIST_ESP_ADC_TEST_ERR if the handle is NULL, the channel is invalid on every unit, a dispatch failed, a sample did not complete, or the samples differ by more than the configured tolerance",
+    "note": "The caller holds a stable voltage on the channel for the whole test.",
+    "header_file": "src/bist/core/io/include/bist_adc_reciprocal.h",
+    "kconfig_guards": []
+  },
+  {
     "function": "bist_gpio_output_test",
     "signature": "bist_esp_err_t bist_gpio_output_test(gpio_num_t gpio_num)",
     "module": "io",

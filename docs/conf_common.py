@@ -39,6 +39,10 @@ versions_url = "./_static/docs_version.js"
 # Final PDF filename will contains target and version
 pdf_file_prefix = "esp-bist"
 
+# Render blockdiag images with 2x Lanczos antialiasing on an opaque white canvas
+blockdiag_antialias = True
+blockdiag_transparency = False
+
 # Enable numbered figures for :numref: support
 numfig = True
 numfig_format = {
