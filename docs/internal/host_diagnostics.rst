@@ -526,9 +526,9 @@ Ordered steps:
 #. Block on ``bist_hd_comp_port_recv()`` until ``AGENT_READY`` arrives or
    ``CONFIG_ESP_BIST_HD_AGENT_READY_TIMEOUT_US`` expires. On timeout or a
    non-``AGENT_READY`` frame: ``bist_hd_safe_state()``.
-#. Run post-boot LP BIST (CPU regs, CPU CSR, RAM March-X + Abraham full, flash
-   CRC -- depending on Kconfig). OR the ``BIST_HD_BIT_POSTBOOT`` flag into the
-   result bitmask.
+#. Run post-boot LP BIST (CPU regs, CPU CSR, RAM March-X, flash CRC --
+   depending on Kconfig). OR the ``BIST_HD_BIT_POSTBOOT`` flag into the
+   result bitmask. Abraham is not part of this schedule.
 #. Send ``LP_STATUS`` with the post-boot bitmask. On bounded TX failure:
    ``bist_hd_safe_state()``.
 #. Verify that all expected bits are set. If not: ``bist_hd_safe_state()``.
@@ -595,7 +595,7 @@ Each iteration:
    Validate each checkpoint ID using wrap-safe unsigned-distance comparison
    (``process_checkpoint()``). If duplicate or out-of-order: ``bist_hd_safe_state()``.
 #. **Run Runtime LP BIST**: Execute runtime self-tests (CPU registers, CPU CSR,
-   RAM March-A + Abraham time-division, stack overflow check) and OR the
+   RAM March-A, stack overflow check) and OR the
    ``BIST_HD_BIT_RUNTIME`` flag into the result bitmask.
 #. **Send LP_STATUS**: Transmit ``LP_STATUS`` message with the runtime bitmask to
    the HP agent.
@@ -778,9 +778,6 @@ The companion reports results as a bitmask via ``LP_STATUS`` messages:
    * - ``BIST_HD_BIT_STACK``
      - ``1 << 5``
      - Stack overflow check passed
-   * - ``BIST_HD_BIT_ABRAHAM``
-     - ``1 << 6``
-     - Abraham time-division test passed
    * - ``BIST_HD_BIT_RUNTIME``
      - ``1 << 30``
      - Runtime phase flag

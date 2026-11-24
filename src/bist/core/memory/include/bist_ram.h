@@ -17,15 +17,17 @@
  * @file bist_ram.h
  * @brief RAM integrity testing using March algorithms
  *
- * Implements March A, March X, and Abraham algorithms for detecting stuck-at,
- * transition, coupling, and address decoder faults in RAM. Tests are
- * non-destructive as original RAM content is backed up and restored.
+ * Implements March A and March X for Class B RAM faults. When
+ * CONFIG_ESP_BIST_RAM_ABRAHAM_TEST is set (standalone Class C only), also
+ * implements the Abraham algorithm. Tests are non-destructive: original RAM
+ * content is backed up and restored.
  *
  * - March A: 3-step algorithm (Write 0, Read 0/Write 1, Read 1)
  * - March X: 6-step algorithm with additional descending address operations
  * - Abraham: 10-element / 30n-operation algorithm per IEC 60730-1 Annex H
  *   H.2.19.1, using time-division over partition pairs for inter-chunk
  *   coupling fault coverage without requiring a full-RAM backup buffer.
+ *   Compiled only for the standalone image.
  */
 
 #pragma once
@@ -73,6 +75,7 @@ bist_esp_err_t bist_ram_test_march_a(void);
  */
 bist_esp_err_t bist_ram_test_march_x(void);
 
+#if defined(CONFIG_ESP_BIST_RAM_ABRAHAM_TEST)
 /**
  * @brief Test RAM integrity using Abraham algorithm (one time-division period)
  *
@@ -112,3 +115,4 @@ void bist_ram_test_abraham_reset(void);
  * @return BIST_ESP_RAM_TEST_ERR if any pair fails
  */
 bist_esp_err_t bist_ram_test_abraham_full(void);
+#endif /* CONFIG_ESP_BIST_RAM_ABRAHAM_TEST */

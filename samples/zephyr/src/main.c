@@ -29,17 +29,14 @@
 #define RUNTIME_LOOPS     5
 
 /* Tests enabled on the LP core, from remote/prj.conf. */
-#define POSTBOOT_EXPECTED                                                                          \
-	(BIST_HD_BIT_CPU_REG | BIST_HD_BIT_RAM_X | BIST_HD_BIT_FLASH | BIST_HD_BIT_ABRAHAM)
-#define RUNTIME_EXPECTED                                                                           \
-	(BIST_HD_BIT_CPU_REG | BIST_HD_BIT_RAM_A | BIST_HD_BIT_STACK | BIST_HD_BIT_ABRAHAM)
+#define POSTBOOT_EXPECTED (BIST_HD_BIT_CPU_REG | BIST_HD_BIT_RAM_X | BIST_HD_BIT_FLASH)
+#define RUNTIME_EXPECTED (BIST_HD_BIT_CPU_REG | BIST_HD_BIT_RAM_A | BIST_HD_BIT_STACK)
 
 static void print_postboot_results(uint32_t result)
 {
 	printk("=== Post-boot BIST results ===\n");
 	printk("test_BIST_cpu_reg:%s\n", (result & BIST_HD_BIT_CPU_REG) ? "PASS" : "FAIL");
 	printk("test_BIST_ram_march_x:%s\n", (result & BIST_HD_BIT_RAM_X) ? "PASS" : "FAIL");
-	printk("test_BIST_ram_abraham:%s\n", (result & BIST_HD_BIT_ABRAHAM) ? "PASS" : "FAIL");
 	printk("test_BIST_flash_crc:%s\n", (result & BIST_HD_BIT_FLASH) ? "PASS" : "FAIL");
 }
 
@@ -48,8 +45,6 @@ static void print_runtime_results(uint32_t result)
 	printk("=== Runtime BIST results ===\n");
 	printk("test_BIST_runtime_cpu_reg:%s\n", (result & BIST_HD_BIT_CPU_REG) ? "PASS" : "FAIL");
 	printk("test_BIST_runtime_ram_march_a:%s\n", (result & BIST_HD_BIT_RAM_A) ? "PASS" : "FAIL");
-	printk("test_BIST_runtime_ram_abraham:%s\n",
-	       (result & BIST_HD_BIT_ABRAHAM) ? "PASS" : "FAIL");
 	printk("test_BIST_runtime_stack_check:%s\n", (result & BIST_HD_BIT_STACK) ? "PASS" : "FAIL");
 }
 

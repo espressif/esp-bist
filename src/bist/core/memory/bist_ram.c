@@ -51,18 +51,26 @@ static uint32_t bist_ram_test_words(void)
     return ((uint32_t)&BIST_RAM_SPAN_END - (uint32_t)&BIST_RAM_SPAN_START) / 4u;
 }
 
-// Buffer to backup and restore two partitions (2 x 1024 bytes) for Abraham
-volatile uint32_t __attribute__((section(".dram0.safe_ram"))) backup_chunk[2 * BIST_ESP_RAM_BACKUP_CHUNK_SIZE];
+/* March A/X store one partition. Standalone Abraham stores a second
+ * partition in the same buffer so a pair can be restored after the walk. */
+#ifdef CONFIG_ESP_BIST_RAM_ABRAHAM_TEST
+#define BIST_RAM_BACKUP_PARTITIONS 2u
+#else
+#define BIST_RAM_BACKUP_PARTITIONS 1u
+#endif
+volatile uint32_t __attribute__((section(".dram0.safe_ram")))
+backup_chunk[BIST_RAM_BACKUP_PARTITIONS * BIST_ESP_RAM_BACKUP_CHUNK_SIZE];
 
-// Abraham time-division pair state (validated on each use; NOLOAD-safe)
+#ifdef CONFIG_ESP_BIST_RAM_ABRAHAM_TEST
 static volatile size_t __attribute__((section(".dram0.safe_ram"))) abraham_pair_i;
 static volatile size_t __attribute__((section(".dram0.safe_ram"))) abraham_pair_j;
+#endif
 
 // Stack for the RAM test
 static uint8_t __attribute__((section(".dram0.safe_ram"), aligned(16)))
 ram_test_stack[MARCH_STACK_SIZE];
 
-#define SAFE_RAM_BACKUP_WORDS (2u * BIST_ESP_RAM_BACKUP_CHUNK_SIZE)
+#define SAFE_RAM_BACKUP_WORDS (BIST_RAM_BACKUP_PARTITIONS * BIST_ESP_RAM_BACKUP_CHUNK_SIZE)
 #define SAFE_RAM_STACK_WORDS  (MARCH_STACK_SIZE / sizeof(uint32_t))
 
 /*
@@ -250,6 +258,7 @@ bist_esp_err_t bist_ram_test_march_x(void)
     return run_on_safe_stack(march_x_impl);
 }
 
+#ifdef CONFIG_ESP_BIST_RAM_ABRAHAM_TEST
 /*
  * Abraham algorithm (IEC 60730-1 Annex H H.2.19.1) — WOM variant.
  *
@@ -672,5 +681,7 @@ bist_esp_err_t bist_ram_test_abraham_full(void)
     }
     return BIST_ESP_OK;
 }
+
+#endif /* CONFIG_ESP_BIST_RAM_ABRAHAM_TEST */
 
 #endif /* CONFIG_ESP_BIST_MEMORY_RAM_TEST || HP HD RAM audit */

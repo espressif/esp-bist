@@ -79,13 +79,13 @@ nothing in `src/bist/` or in this sample has a test branch.
 |------|----------------|
 | CPU registers | `CONFIG_ESP_BIST_CPU_REG_TEST` |
 | CPU CSRs | `CONFIG_ESP_BIST_CPU_CSR_REG_TEST` |
-| RAM (March A/X / Abraham) | `CONFIG_ESP_BIST_MEMORY_RAM_TEST` |
+| RAM (March A/X) | `CONFIG_ESP_BIST_MEMORY_RAM_TEST` |
 | Stack overflow | `CONFIG_ESP_BIST_STACK_TEST` |
 | Flash CRC | `CONFIG_ESP_BIST_MEMORY_FLASH_TEST` |
 | LP watchdog | `CONFIG_ESP_BIST_WDT_TIMEOUT_US` |
 
 ### RAM test notes
 
-- **Post-boot:** March-X followed by `bist_ram_test_abraham_full()` (complete pair schedule).
-- **Runtime:** March-A followed by `bist_ram_test_abraham()` (one partition pair per round).
-- LP builds default `CONFIG_ESP_BIST_RAM_PARTITION_SIZE` to **64 words** in this sample to fit LP SRAM with Host Diagnostics.
+- **Post-boot:** March-X.
+- **Runtime:** March-A.
+- This sample sets `CONFIG_ESP_BIST_RAM_PARTITION_SIZE` to **64 words** so the companion fits in LP SRAM with Host Diagnostics.
