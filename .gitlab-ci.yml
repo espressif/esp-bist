@@ -1026,16 +1026,17 @@ cache_docs_reports:
 
 .test_zephyr_device_template:
   stage: Test Device
-  image: ${CI_DOCKER_REGISTRY}/zephyr-ci
+  image: ${CI_DOCKER_REGISTRY}/zephyr-ci-test
   before_script: []
   timeout: 2h
   variables:
     ZEPHYR_WORKSPACE: "$CI_PROJECT_DIR/zephyr-workspace"
+    ZEPHYR_TOOLCHAIN_VARIANT: host
   script:
     - west init -m https://github.com/zephyrproject-rtos/zephyr.git -o=--depth=1 "$ZEPHYR_WORKSPACE" || true
     - cd "$ZEPHYR_WORKSPACE"
-    - pip3 install --break-system-packages --ignore-installed -r "$ZEPHYR_WORKSPACE/zephyr/scripts/requirements.txt"
-    - pip3 install --break-system-packages --ignore-installed -r "$ZEPHYR_WORKSPACE/zephyr/scripts/requirements-actions.txt" --require-hashes
+    - pip3 install --break-system-packages -r "$ZEPHYR_WORKSPACE/zephyr/scripts/requirements.txt"
+    - pip3 install --break-system-packages -r "$ZEPHYR_WORKSPACE/zephyr/scripts/requirements-actions.txt" --require-hashes
     - west zephyr-export
     - west twister -p $ZEPHYR_BOARD
         --test-only --no-clean
