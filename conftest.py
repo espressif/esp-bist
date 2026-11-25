@@ -286,9 +286,10 @@ class OpenOCD(object):
         if self.proc is not None and self.proc.isalive():
             print("Terminating OpenOCD process.")
             self.proc.terminate(force=False)
-            try:
-                self.proc.wait(timeout=5)
-            except Exception:
+            deadline = time.monotonic() + 5
+            while self.proc.isalive() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            if self.proc.isalive():
                 self.proc.kill(signal.SIGKILL)
         self.proc = None
 

@@ -37,7 +37,6 @@ def wdt_test_routine(
     time.sleep(1)
     with openocd_dut.run():
         gdb_process = gdb_instance.attach(script)
-        time.sleep(5)  # Wait for GDB to attach and run the script
         try:
             dut.expect(expected_output, timeout=30)
         finally:

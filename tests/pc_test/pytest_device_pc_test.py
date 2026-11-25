@@ -45,7 +45,6 @@ def test_pc_error_wdt_device(openocd_dut, gdb_instance, dut, target):
     time.sleep(5)
     with openocd_dut.run():
         gdb_process = gdb_instance.attach(script)
-        time.sleep(5)  # Wait for GDB to attach and run the script
         try:
             for expected_output in expected_outputs:
                 dut.expect(expected_output, timeout=30)

@@ -88,7 +88,6 @@ def cpu_reg_error_test_device(openocd_dut, gdb_instance, dut, reg_name, script=N
 
     with openocd_dut.run():
         gdb_process = gdb_instance.attach(script)
-        time.sleep(5)
         try:
             dut.expect(expected_output, timeout=30)
         finally:

@@ -35,7 +35,6 @@ def clock_error_test(openocd_dut, gdb_instance, dut, test_name, test_bp, inject_
     time.sleep(1)
     with openocd_dut.run():
         gdb_process = gdb_instance.attach(script)
-        time.sleep(5)  # Wait for GDB to attach and run the script
         try:
             dut.expect(expected_output, timeout=30)
         finally:
