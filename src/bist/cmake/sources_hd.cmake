@@ -20,6 +20,7 @@ function(bist_hd_collect_hp_sources os_port out_srcs out_incs)
     )
     set(_incs
         "include"
+        "core/include"
         "host/include"
         "ulp_include"
         "drivers/include"

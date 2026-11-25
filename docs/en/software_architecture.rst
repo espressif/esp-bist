@@ -77,6 +77,7 @@ Interrupt Handling
   - Software path: maps ``CPU_INTR_FROM_CPU_0..3`` to CPU interrupt line 9, triggers each source, and verifies enable-mask state plus ISR delivery count.
   - Hardware path: routes TIMG0/TIMG1 GPTimer alarms to CPU interrupt lines 9 and 10, then checks that ISR counts follow the configured 2:1 period ratio.
 - Outside the interrupt self-test, the library does not retain application ISRs; watchdog and XT WDT paths continue to use registration callbacks only.
+- In standalone bare-metal builds, self-tests that temporarily overwrite ``sp``/``gp``, modify ``mtvec``/``mscratch``, execute single-shot ``lr.w``/``sc.w`` reservations, push ``sp`` into the stack guard, or relocate ``sp`` onto ``ram_test_stack`` while marching live DRAM/heap atomically save and clear ``mstatus.MIE`` via ``bist_irq_lock.h`` and restore the prior ``MIE`` bit upon completion. Level-triggered peripheral interrupts (such as the windowed-WDT ``systimer`` alarm) remain pending in hardware during the masked window and are serviced immediately on unlock.
 
 Data Storage Model
 ------------------

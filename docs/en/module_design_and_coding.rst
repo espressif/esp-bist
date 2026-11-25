@@ -117,10 +117,13 @@ Source Files
      - MD5
    * - ``src/bist/core/cpu/bist_cpu_regs.c``
      - v1.1.0
-     - 42ff66a500bca7c845c5c15dcb9bba56
+     - 97f021ba1b6a09d1f5f753172ae70df5
    * - ``src/bist/core/cpu/bist_cpu_regs_reciprocal.c``
      - N/A
-     - 5378a61dffd9f5145feb7c96f23d2fcc
+     - 556a865546dc2ed2818654be6b4f07ea
+   * - ``src/bist/core/include/bist_irq_lock.h``
+     - N/A
+     - 08b10add71b54dffa26aace7b8910c12
 
 Coding and Interfaces
 ^^^^^^^^^^^^^^^^^^^^^
@@ -137,7 +140,7 @@ Coding and Interfaces
 - Branching is limited to error detection and is implemented via macro-generated assembly. There is no deep nesting or complex logic.
 - No explicit C loops are used during the register walk; iteration is performed via repeated macro invocations. All operations are statically bounded.
 - Only bitwise and equality operations are performed on integer registers. For FPU register tests on FPU supported devices, floating-point equality (``feq.s``) is performed in assembly.
-- In static mode, no interrupts are used. In reciprocal mode, Core 1 idle wake-up uses a dedicated cross-core software interrupt.
+- In standalone builds, ``mstatus.MIE`` is atomically cleared and saved at ``8(sp)`` on entry to the register walk and restored on every exit path so an asynchronous ISR cannot trap while ``sp`` or ``gp`` holds a test pattern. In reciprocal mode, Core 1 idle wake-up uses a dedicated cross-core software interrupt while ``bist_multicore_call()`` runs outside the masked walk.
 - No recursion is used in this test.
 
 CPU CSR Register Test
@@ -264,10 +267,10 @@ Source Files
      - MD5
    * - ``src/bist/core/cpu/bist_cpu_csr_regs.c``
      - v1.1.0
-     - eef84263fbb91e68b8bbbd2ddd19afd6
+     - 8a5d9e0c416cd915777ee54ff323d2d3
    * - ``src/bist/core/cpu/bist_cpu_csr_regs_reciprocal.c``
      - N/A
-     - b3cdf9446c26d77cab9cd3873ca4e90b
+     - a0dd2be670d57d035d28b699850c418f
 
 Coding and Interfaces
 ^^^^^^^^^^^^^^^^^^^^^
@@ -282,7 +285,7 @@ Coding and Interfaces
 - The main function has a single entry and, under normal conditions, a single exit. Error handling uses dedicated assembly labels for early exit on failure.
 - No explicit C loops are used during the walk; the test iterates over CSRs via repeated macro invocations. All operations are statically bounded.
 - Only bitwise and equality operations are performed on integer CSRs. FPU CSR tests use ``csrr``/``csrw`` only; no floating-point arithmetic is executed in C.
-- In static mode, no interrupts are used. In reciprocal mode, Core 1 idle wake-up uses a dedicated cross-core software interrupt.
+- In standalone builds, ``mstatus.MIE`` is atomically cleared and saved at ``8(sp)`` before ``mtvec`` is modified and restored on every exit path (after restoring ``mtvec`` on failure) so an asynchronous ISR cannot trap through a test pattern in ``mtvec`` or clobber ``mscratch``. In reciprocal mode, Core 1 idle wake-up uses a dedicated cross-core software interrupt outside the masked walk.
 - No recursion is used in this test.
 
 .. _cpu-instruction-test:
@@ -443,7 +446,7 @@ Source Files
      - MD5
    * - ``src/bist/core/cpu/bist_cpu_instructions.c``
      - N/A
-     - f5416dc0cbabc32f4842e0d76cd8ded1
+     - 672d3ed8375b6682804ecfbf6b3ca8aa
    * - ``src/bist/core/cpu/bist_cpu_instructions_integer.S``
      - N/A
      - fae2bd5fb5b03945c89024a3538f400c
@@ -516,6 +519,7 @@ Coding and Interfaces
 - **Register Preservation**:
   - Callee-saved registers (``s0``, ``s1``) and return address (``ra``) are saved at entry and restored on all exit paths.
   - Floating-point control/status register (``fcsr``) and machine scratch register (``mscratch``) are saved and restored by their respective test groups.
+  - In standalone builds, ``bist_cpu_instructions.c`` masks ``mstatus.MIE`` around the CSR, AMO, FP, and compressed instruction groups (releasing before any diagnostic logging) so asynchronous interrupts cannot clobber ``mscratch``, clear the ``lr.w``/``sc.w`` reservation, or preempt ``c.addi16sp`` stack-pointer tests.
 - **Instruction Encodings**:
   - 32-bit test groups use ``.option norvc`` to prevent the assembler from emitting 16-bit compressed instructions.
   - The compressed test group uses ``.option rvc`` and verifies that instructions encode into 16 bits.
@@ -664,7 +668,7 @@ Source Files
      - MD5
    * - ``src/bist/core/cpu/bist_cpu_stack.c``
      - v1.1.0
-     - 207683007b786f44fa607305474baeb3
+     - cd31b405cd1a43233998a4c756223c51
 
 Coding and Interfaces
 ^^^^^^^^^^^^^^^^^^^^^
@@ -680,7 +684,7 @@ Coding and Interfaces
 - Branching is limited to error detection and recursion depth checks. No deep nesting.
 - The main test uses a bounded loop (``count_max = 20000``) and recursion depth is limited by this value. All loops are finite and predictable.
 - Only integer comparisons and assignments are used. No floating-point or complex arithmetic.
-- No interrupts are used or manipulated by this test.
+- In standalone builds, ``bist_cpu_stack_overflow_test()`` masks ``mstatus.MIE`` around each ``bist_cpu_stack_recursive(k)`` call and restores it once ``sp`` unwinds, preventing an ISR from pushing its frame past ``_stack_overflow_protection_end`` into the heap at peak recursion depth.
 - Pointers are only used to access the sentinel region via linker symbols. No pointer arithmetic beyond this.
 - Recursion is used intentionally in ``bist_cpu_stack_recursive`` to stress the stack. The recursion depth is bounded and controlled.
 - No goto or label-based jumps are used.
@@ -896,7 +900,7 @@ Source Files
      - MD5
    * - ``src/bist/core/memory/bist_ram.c``
      - v1.1.0
-     - 114ee28b46bbfa0cb241bfa61d61f9b9
+     - bbc08b4336b728e1a3589fc29fbcf95a
 
 Stack-Pointer Relocation (Safe Stack)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -937,10 +941,11 @@ no stuck-at or coupling faults before live RAM is backed up into it.
 
 The relocation is performed by ``run_on_safe_stack()``, a thin wrapper that:
 
-1. Saves the original SP and RA on the safe stack using inline assembly.
-2. Switches SP to the top of ``ram_test_stack``.
-3. Calls the march implementation via an indirect ``jalr``.
-4. Restores the original SP after the implementation returns.
+1. Masks ``mstatus.MIE`` in standalone builds and records the previous enable bit.
+2. Saves the original SP and RA on the safe stack using inline assembly.
+3. Switches SP to the top of ``ram_test_stack``.
+4. Calls the march implementation via an indirect ``jalr``.
+5. Restores the original SP and restores ``mstatus.MIE`` after the implementation returns.
 
 Callers' stack frames (``main()``, Unity runner, etc.) **are** inside the test region,
 but the chunk-based backup/restore cycle saves them to ``backup_chunk`` before each
@@ -962,7 +967,7 @@ Coding and Interfaces
 - Branching is limited to error detection and cleanup. No deep nesting or complex logic.
 - Loops are bounded by the size of the RAM region and the backup chunk size. All loops are finite and predictable.
 - Only integer comparisons and assignments are used. No floating-point or complex arithmetic.
-- No interrupts are used or manipulated by this test.
+- In standalone builds, ``run_on_safe_stack()`` masks ``mstatus.MIE`` while ``sp`` points to the 256-byte ``ram_test_stack`` and live DRAM/heap is overwritten, restoring ``mstatus.MIE`` once the caller stack and heap are restored.
 - Pointers are used to access RAM regions and the backup buffer. All pointer arithmetic is explicit and bounds-checked.
 - No recursion is used in this test.
 - Division is only used to convert the boundary difference

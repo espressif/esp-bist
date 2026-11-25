@@ -14,6 +14,7 @@
  */
 
 #include "bist_cpu_regs.h"
+#include "bist_irq_lock.h"
 
 /**
  * The lui instruction loads the immediate value into the upper 20 bits of the destination register.
@@ -112,6 +113,7 @@ __attribute__((naked))
 bist_esp_err_t bist_cpu_regs_test(void)
 {
     ASM(" addi sp, sp, -16");
+    BIST_NAKED_IRQ_LOCK(t0, 8);
     // t0 test
     BIST_TEST_CPU_REG_NOT_STACKED(t0, t1, errorCPU);
     // t1 test
@@ -251,6 +253,7 @@ bist_esp_err_t bist_cpu_regs_test(void)
 #endif
 
     // Success
+    BIST_NAKED_IRQ_UNLOCK(t0, 8);
     ASM(" li a0, 0x0");
     // Restore RA and SP and return
     ASM(" lw ra, 0(sp)");
@@ -262,7 +265,9 @@ bist_esp_err_t bist_cpu_regs_test(void)
     ASM(" restoreRA: lw ra, 0(sp)");
     ASM(" j errorCPU");
     ASM(" restoreGP: mv gp, t3");
-    ASM(" errorCPU: li a0, 0x1");
+    ASM(" errorCPU:");
+    BIST_NAKED_IRQ_UNLOCK(t0, 8);
+    ASM(" li a0, 0x1");
     ASM(" addi sp, sp, 16");
     ASM(" ret");
 }

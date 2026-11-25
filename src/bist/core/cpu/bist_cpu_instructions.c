@@ -14,6 +14,7 @@
  */
 
 #include "bist_cpu_instructions.h"
+#include "bist_irq_lock.h"
 #include "bist_log.h"
 
 static const char *TAG = "bist_cpu_insn";
@@ -58,6 +59,9 @@ bist_esp_err_t bist_cpu_instruction_comp(void);
 bist_esp_err_t bist_cpu_instruction_test(void)
 {
     bist_esp_err_t err = BIST_ESP_OK;
+    uint32_t irq_key;
+
+    (void)irq_key;
 
     bist_cpu_instruction_failure_id = 0;
     bist_cpu_instruction_failure_group = BIST_INSN_GROUP_NONE;
@@ -123,7 +127,9 @@ bist_esp_err_t bist_cpu_instruction_test(void)
     ESP_LOGD(TAG, "multiply/divide tests passed");
 #endif
 #if defined(CONFIG_ESP_BIST_CPU_INSTRUCTION_CSR)
+    irq_key = bist_irq_lock();
     err = bist_cpu_instruction_csr();
+    bist_irq_unlock(irq_key);
     if (err != BIST_ESP_OK) {
         bist_cpu_instruction_failure_group = BIST_INSN_GROUP_CSR;
         ESP_LOGE(TAG, "CSR/fence failed, vector %lu",
@@ -133,7 +139,9 @@ bist_esp_err_t bist_cpu_instruction_test(void)
     ESP_LOGD(TAG, "CSR/fence tests passed");
 #endif
 #if defined(CONFIG_ESP_BIST_CPU_INSTRUCTION_AMO) && !defined(SOC_TARGET_ESP32C3)
+    irq_key = bist_irq_lock();
     err = bist_cpu_instruction_amo();
+    bist_irq_unlock(irq_key);
     if (err != BIST_ESP_OK) {
         bist_cpu_instruction_failure_group = BIST_INSN_GROUP_AMO;
         ESP_LOGE(TAG, "atomics failed, vector %lu",
@@ -143,7 +151,9 @@ bist_esp_err_t bist_cpu_instruction_test(void)
     ESP_LOGD(TAG, "atomics tests passed");
 #endif
 #if defined(CONFIG_ESP_BIST_CPU_INSTRUCTION_FP) && defined(ESP_BIST_USE_FPU)
+    irq_key = bist_irq_lock();
     err = bist_cpu_instruction_fp();
+    bist_irq_unlock(irq_key);
     if (err != BIST_ESP_OK) {
         bist_cpu_instruction_failure_group = BIST_INSN_GROUP_FP;
         ESP_LOGE(TAG, "floating point failed, vector %lu",
@@ -153,7 +163,9 @@ bist_esp_err_t bist_cpu_instruction_test(void)
     ESP_LOGD(TAG, "floating point tests passed");
 #endif
 #if defined(CONFIG_ESP_BIST_CPU_INSTRUCTION_COMP)
+    irq_key = bist_irq_lock();
     err = bist_cpu_instruction_comp();
+    bist_irq_unlock(irq_key);
     if (err != BIST_ESP_OK) {
         bist_cpu_instruction_failure_group = BIST_INSN_GROUP_COMP;
         ESP_LOGE(TAG, "compressed instructions failed, vector %lu",

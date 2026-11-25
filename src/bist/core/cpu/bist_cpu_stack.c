@@ -14,6 +14,7 @@
  */
 
 #include "bist_cpu_stack.h"
+#include "bist_irq_lock.h"
 
 extern uint32_t _stack_top;
 extern uint32_t _stack_overflow_protection_start;
@@ -74,13 +75,16 @@ bist_esp_err_t bist_cpu_stack_overflow_check(void)
 bist_esp_err_t bist_cpu_stack_overflow_test(void)
 {
     volatile int count_max = 20000;
+    uint32_t irq_key;
 
     bist_cpu_stack_overflow_init();
 
     BIST_ADD_LABEL("bist_cpu_stack_overflow_data");
     for (int k = 0; k < count_max; k++) {
         /* intentionally cause a stack overflow */
+        irq_key = bist_irq_lock();
         bist_cpu_stack_recursive(k);
+        bist_irq_unlock(irq_key);
 
         if (bist_cpu_stack_overflow_check() == BIST_ESP_STACK_TEST_OVERFLOW) {
             return BIST_ESP_OK;
