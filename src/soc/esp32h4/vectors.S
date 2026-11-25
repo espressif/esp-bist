@@ -365,6 +365,10 @@ _clic_interrupt_redirect:
 _interrupt_handler:
     save_general_regs
     save_mepc
+    mv      s4, sp
+
+    csrr    s1, mcause
+    csrr    s2, mstatus
 
     /* Check if FPU is enabled before calling fpu_save_regs */
 
@@ -372,7 +376,8 @@ _interrupt_handler:
     li      s3, 0
     fpu_is_enabled t0
     beqz    t0, _isr_fpu_save_done
-    addi    s3, sp, -RvFPUSaveAreaSize
+    addi    sp, sp, -ALIGNUP(0x10, RvFPUSaveAreaSize)
+    mv      s3, sp
     fpu_save_regs s3
 _isr_fpu_save_done:
 #endif
@@ -381,16 +386,13 @@ _isr_fpu_save_done:
     li      s6, 0
     dsp_is_enabled t1
     beqz    t1, _isr_dsp_save_done
-    addi    t0, t0, -RvDSPSaveAreaSize
-    mv      s6, t0
+    addi    sp, sp, -ALIGNUP(0x10, RvDSPSaveAreaSize)
+    mv      s6, sp
     dsp_save_regs s6
 _isr_dsp_save_done:
 #endif
 
-    csrr    s1, mcause
-    csrr    s2, mstatus
-
-    mv      a0, sp
+    mv      a0, s4
     mv      a1, s1
     li      t0, 0x00000fff
     and     a1, a1, t0
@@ -411,6 +413,8 @@ _isr_dsp_restore_done:
 _isr_fpu_restore_done:
 #endif
 
+    csrw    mstatus, s2
+    mv      sp, s4
     restore_mepc
     restore_general_regs
 
