@@ -572,6 +572,7 @@ build_zephyr_twister:
         -T "$CI_PROJECT_DIR/samples/zephyr"
         -T "$CI_PROJECT_DIR/tests/integration/hd_zephyr"
         --outdir "$CI_PROJECT_DIR/twister-out"
+    - find "$CI_PROJECT_DIR/twister-out" \( -name build.ninja -o -name rules.ninja -o -name edt.pickle -o -name '*.elf' \) -delete
   artifacts:
     when: always
     expire_in: 1 week
