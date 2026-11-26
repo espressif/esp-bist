@@ -6,6 +6,7 @@
 - Stop an app at its first test that still fails after reruns, then
   continue with the next app; retry once when CI=true.
 - Print a scoreboard at the end and exit 1 if anything failed.
+- Write the failed apps to build/failed_apps, one per line.
 
 Usage:
   ./scripts/run_device_tests.py --target esp32c3
@@ -298,6 +299,9 @@ def main() -> int:
     loop = AppTestLoop(args.target, mode, args.skip_flash, args.injection)
     loop.test_loop()
     loop.results_summary()
+    failed_list = ROOT / "build" / "failed_apps"
+    failed_list.parent.mkdir(parents=True, exist_ok=True)
+    failed_list.write_text("".join(f"{app}\n" for app in loop.failed), encoding="utf-8")
     return 1 if loop.failed else 0
 
 
