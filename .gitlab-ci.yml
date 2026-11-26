@@ -544,7 +544,7 @@ build_samples:
 # west/SDK setup, which dominates the job time.
 build_zephyr_twister:
   stage: Build
-  image: ghcr.io/zephyrproject-rtos/ci-repo-cache:v0.29.3.20260727
+  image: ${CI_DOCKER_REGISTRY}/zephyr-ci-build
   before_script: []
   rules:
     - if: '"$[[ inputs.run_build_docs ]]" == "true"'
@@ -566,7 +566,8 @@ build_zephyr_twister:
         mcuboot
         mbedtls
         tf-psa-crypto
-    - west sdk install -t riscv64-zephyr-elf
+    - pip3 install -r "$ZEPHYR_WORKSPACE/zephyr/scripts/requirements-actions.txt" --require-hashes
+    - pip3 install cbor2
     - west zephyr-export
     - west twister --prep-artifacts-for-testing -p $ZEPHYR_BOARD
         -T "$CI_PROJECT_DIR/samples/zephyr"
