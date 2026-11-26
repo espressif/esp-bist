@@ -6,7 +6,9 @@
 - Stop an app at its first test that still fails after reruns, then
   continue with the next app; retry once when CI=true.
 - Print a scoreboard at the end and exit 1 if anything failed.
-- Write the failed apps to build/failed_apps, one per line.
+- Write the failed apps to build/failed_apps, one per line. The file is
+  updated after every app and also lists the apps not run yet, so a job
+  that dies half-way still tells a CI retry what to rerun.
 
 Usage:
   ./scripts/run_device_tests.py --target esp32c3
@@ -39,6 +41,8 @@ TESTS_DIR = ROOT / "tests"
 
 MODE_DEVICE = "device"
 MODE_QEMU = "qemu"
+
+FAILED_APPS_FILE = ROOT / "build" / "failed_apps"
 
 
 def app_supports_target(app_dir: Path, target: str) -> bool:
@@ -192,6 +196,13 @@ class AppTestLoop:
         self.passed: list[str] = []
         self.run_time = 0.0
 
+    def _write_failed_apps(self, not_run: tuple[str, ...]) -> None:
+        FAILED_APPS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        apps = [*self.failed, *not_run]
+        FAILED_APPS_FILE.write_text(
+            "".join(f"{app}\n" for app in apps), encoding="utf-8"
+        )
+
     def test_loop(self) -> None:
         if not self.apps:
             raise RuntimeError(
@@ -200,6 +211,7 @@ class AppTestLoop:
         logger.info("%s test apps: %s", self.mode.capitalize(), ", ".join(self.apps))
         start = time.time()
         total = len(self.apps)
+        self._write_failed_apps(self.apps)
         for count, app in enumerate(self.apps, start=1):
             logger.info("=" * 80)
             logger.info(
@@ -237,6 +249,7 @@ class AppTestLoop:
                     self.target,
                     app,
                 )
+            self._write_failed_apps(self.apps[count:])
 
         self.run_time = time.time() - start
 
@@ -299,9 +312,6 @@ def main() -> int:
     loop = AppTestLoop(args.target, mode, args.skip_flash, args.injection)
     loop.test_loop()
     loop.results_summary()
-    failed_list = ROOT / "build" / "failed_apps"
-    failed_list.parent.mkdir(parents=True, exist_ok=True)
-    failed_list.write_text("".join(f"{app}\n" for app in loop.failed), encoding="utf-8")
     return 1 if loop.failed else 0
 
 

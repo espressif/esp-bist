@@ -48,6 +48,10 @@ spec:
       type: string
       default: "all"
       description: "Space-separated BIST test apps to run, or all"
+    reuse_test_results:
+      type: boolean
+      default: true
+      description: "On a test job retry, keep apps that already passed in this pipeline and rerun only failed ones"
 
 ---
 
@@ -60,6 +64,7 @@ workflow:
 
 variables:
   USE_MIRROR: $[[ inputs.use_mirror ]]
+  REUSE_TEST_RESULTS: $[[ inputs.reuse_test_results ]]
   DOCS_REPORTS_CACHE_KEY: esp-bist-docs-reports
   QEMU_CACHE_KEY: ${CI_COMMIT_REF_SLUG}-qemu-remote-riscv32
   QEMU_CACHE_KEY_SHARED: ${CI_DEFAULT_BRANCH}-qemu-remote-riscv32
@@ -146,6 +151,40 @@ stages:
       ;;
   esac
   export TEST_APPS
+
+.test_state_cache: &test_state_cache
+  key: "teststate-${CI_PIPELINE_ID}-${CI_JOB_NAME_SLUG}"
+  paths:
+    - ci-state/
+  when: always
+  policy: pull-push
+  unprotect: true
+
+.only_failed_apps: &only_failed_apps |
+  if [ "$REUSE_TEST_RESULTS" = "true" ] && [ -d ci-state/tests ]; then
+    cp -a ci-state/tests/. tests/
+    echo "Restored test outputs from the earlier attempt:"
+    (cd ci-state && find tests -type f | sort)
+    if [ -s ci-state/failed_apps ]; then
+      TEST_APPS=$(xargs < ci-state/failed_apps)
+      echo "Retry: running only the apps that failed before: ${TEST_APPS}"
+    fi
+  fi
+  export TEST_APPS
+
+.save_failed_apps: &save_failed_apps |
+  mkdir -p ci-state
+  for d in tests/*/build/tests; do
+    [ -d "$d" ] || continue
+    mkdir -p "ci-state/$d"
+    cp -a "$d/." "ci-state/$d/"
+  done
+  if [ -f build/failed_apps ]; then
+    cp build/failed_apps ci-state/failed_apps
+    echo "Failed apps saved for a retry: $(xargs < ci-state/failed_apps)"
+  fi
+  echo "Saved test outputs:"
+  (cd ci-state && find tests -type f 2>/dev/null | sort)
 
 default:
   image: $CI_DOCKER_REGISTRY/espressif/esp-bist/build-env-3
@@ -637,6 +676,7 @@ test_idf_device:
           mv "tests/${SOC_TARGET}/${TEST_APP}_${SOC_TARGET}" "tests/$TEST_APP/build"
         fi
       done
+    - *only_failed_apps
     - python3 scripts/run_device_tests.py --target $SOC_TARGET --qemu
   rules:
     - if: '"$[[ inputs.run_build_docs ]]" == "true"'
@@ -647,9 +687,13 @@ test_idf_device:
     when: always
     expire_in: 1 week
     paths:
-      - tests/*/${REPORT_PATH}
+      - tests/*/build/tests/
     reports:
       junit: tests/*/${REPORT_PATH}
+  after_script:
+    - *save_failed_apps
+  cache:
+    - *test_state_cache
 
 .test_qemu_template_remote:
   stage: Test Qemu
@@ -678,6 +722,7 @@ test_idf_device:
           mv "tests/${SOC_TARGET}/${TEST_APP}_${SOC_TARGET}" "tests/$TEST_APP/build"
         fi
       done
+    - *only_failed_apps
     - python3 scripts/run_device_tests.py --target $SOC_TARGET --qemu
   rules:
     - if: '"$[[ inputs.run_build_docs ]]" == "true"'
@@ -699,7 +744,7 @@ test_idf_device:
     when: always
     expire_in: 1 week
     paths:
-      - tests/*/${REPORT_PATH}
+      - tests/*/build/tests/
     reports:
       junit: tests/*/${REPORT_PATH}
   cache:
@@ -710,6 +755,9 @@ test_idf_device:
         - qemu_build/
       policy: pull
       unprotect: true
+    - *test_state_cache
+  after_script:
+    - *save_failed_apps
 
 .test_qemu_upstream_matrix: &test_qemu_upstream_matrix
   parallel:
@@ -767,6 +815,8 @@ test_qemu_remote:
           mv "tests/${SOC_TARGET}/${TEST_APP}_${SOC_TARGET}" "tests/$TEST_APP/build"
         fi
       done
+    - *only_failed_apps
+    - |
       if [ "$RUN_INJECTION_TEST" = "true" ]; then
         INJECTION_ARGS="--injection"
       else
@@ -790,9 +840,13 @@ test_qemu_remote:
     when: always
     expire_in: 1 week
     paths:
-      - tests/*/${REPORT_PATH}
+      - tests/*/build/tests/
     reports:
       junit: tests/*/${REPORT_PATH}
+  after_script:
+    - *save_failed_apps
+  cache:
+    - *test_state_cache
 
 .test_device_matrix: &test_device_matrix
   parallel:
