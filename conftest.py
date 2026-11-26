@@ -360,6 +360,22 @@ def pytest_addoption(parser):
     )
 
 
+def pytest_generate_tests(metafunc):
+    """Give injection tests a plain serial console."""
+    definition = metafunc.definition
+    if definition.get_closest_marker("injection") and not definition.get_closest_marker(
+        "injection_rts_reset"
+    ):
+        metafunc.parametrize("embedded_services", ["serial"], indirect=True)
+
+
+@pytest.fixture
+def port(request):
+    """``--port``, else ``ESPPORT``. pytest-embedded reads ``ESPPORT`` only for
+    the ``esp`` service, and injection tests use plain ``serial``."""
+    return request.config.getoption("port", None) or os.getenv("ESPPORT")
+
+
 def pytest_collection_modifyitems(config, items):
     """Exclude hardware fault-injection tests unless explicitly requested."""
     if config.getoption("--injection"):

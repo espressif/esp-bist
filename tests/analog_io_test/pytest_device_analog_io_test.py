@@ -1,5 +1,3 @@
-import time
-
 import pytest
 
 from tests.idf_targets import pytestmark  # noqa: F401
@@ -41,7 +39,6 @@ def analog_io_error_test(
     end
     continue
     """.format(test_bp, injected_value)
-    time.sleep(1)
     with openocd_dut.run():
         gdb_process = gdb_instance.attach(script)
         try:

@@ -1,5 +1,3 @@
-import time
-
 import pytest
 
 from tests.idf_targets import pytestmark  # noqa: F401
@@ -32,7 +30,6 @@ def clock_error_test(openocd_dut, gdb_instance, dut, test_name, test_bp, inject_
     end
     continue
     """.format(test_bp, inject_cmd)
-    time.sleep(1)
     with openocd_dut.run():
         gdb_process = gdb_instance.attach(script)
         try:

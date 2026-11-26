@@ -1,5 +1,3 @@
-import time
-
 import pytest
 
 from tests.idf_targets import pytestmark  # noqa: F401
@@ -83,8 +81,6 @@ def cpu_reg_error_test_device(openocd_dut, gdb_instance, dut, reg_name, script=N
     end
     continue
     """.format(reg_name, reg_name)
-
-    time.sleep(1)
 
     with openocd_dut.run():
         gdb_process = gdb_instance.attach(script)

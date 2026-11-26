@@ -1,5 +1,3 @@
-import time
-
 import pytest
 
 from tests.idf_targets import pytestmark  # noqa: F401
@@ -47,7 +45,6 @@ def windowed_wdt_error_test(openocd_dut, gdb_instance, dut, test_name, injected_
     end
     continue
     """.format(ignore_count, injected_value, injected_value)
-    time.sleep(1)
     with openocd_dut.run():
         gdb_process = gdb_instance.attach(script)
         try:
