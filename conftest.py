@@ -26,9 +26,11 @@ QEMU uses the same ``target`` as idf-ci (``@pytest.mark.parametrize`` / ``tests/
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import queue
+import socket
 import subprocess
 import threading
 import signal
@@ -212,6 +214,7 @@ class OpenOCD(object):
     MAX_RETRIES = 3
     RETRY_DELAY = 1
     GDB_PORT = 3333
+    TCL_PORT = 6666
 
     def __init__(self, target):
         if target not in OPENOCD_BOARD_CFG:
@@ -274,6 +277,7 @@ class OpenOCD(object):
                 )
                 if self.proc and self.proc.isalive():
                     self.proc.expect_exact("bist_openocd_ready", timeout=30)
+                    self._start_drain()
                     return self
             except Exception as e:
                 logging.error("OpenOCD start failed (%s): %s", type(e).__name__, e)
@@ -281,6 +285,45 @@ class OpenOCD(object):
             time.sleep(self.RETRY_DELAY)
 
         raise RuntimeError(f"Failed to run OpenOCD after {self.MAX_RETRIES} attempts")
+
+    def _start_drain(self):
+        """Read OpenOCD output in the background. Nobody reads the pty after
+        startup, and OpenOCD blocks once the pty buffer is full."""
+        proc = self.proc
+
+        def drain():
+            while True:
+                try:
+                    proc.read_nonblocking(4096, timeout=0.5)
+                except pexpect.TIMEOUT:
+                    continue
+                except Exception:
+                    return
+
+        threading.Thread(target=drain, daemon=True).start()
+
+    def tcl(self, command, timeout=2):
+        """Run ``command`` on the OpenOCD TCL port and return its result."""
+        with socket.create_connection(("127.0.0.1", self.TCL_PORT), timeout) as s:
+            s.settimeout(timeout)
+            s.sendall(command.encode() + b"\x1a")
+            reply = b""
+            while not reply.endswith(b"\x1a"):
+                chunk = s.recv(4096)
+                if not chunk:
+                    break
+                reply += chunk
+        return reply.rstrip(b"\x1a").decode(errors="ignore").strip()
+
+    def is_healthy(self):
+        """True if OpenOCD runs and still reaches the target over JTAG."""
+        if self.proc is None or not self.proc.isalive():
+            return False
+        try:
+            state = self.tcl("[target current] curstate")
+        except OSError:
+            return False
+        return state in ("running", "halted", "debug-running")
 
     def kill(self):
         if self.proc is not None and self.proc.isalive():
@@ -335,14 +378,51 @@ def gdb_instance(request):
         gdb.stop()
 
 
-@pytest.fixture
-def openocd_dut(request):
+class OpenOCDSession(object):
+    """One OpenOCD for all injection tests of a module.
+
+    ``run()`` reuses the running OpenOCD while it still reaches the target and
+    starts a new one otherwise, for example after an RTS reset or flash, which
+    also resets the on-chip USB-JTAG. GDB disconnects at the end of each test;
+    OpenOCD keeps running until the module ends.
+    """
+
+    def __init__(self, target):
+        self.target = target
+        self.ocd = None
+
+    @contextlib.contextmanager
+    def run(self):
+        if self.ocd is None or not self.ocd.is_healthy():
+            if self.ocd is not None:
+                print("OpenOCD lost the target, restarting it.")
+                self.ocd.kill()
+            self.ocd = OpenOCD(target=self.target).run()
+        else:
+            print("Reusing running OpenOCD.")
+        yield self.ocd
+
+    def kill(self):
+        if self.ocd is not None:
+            self.ocd.kill()
+            self.ocd = None
+
+
+@pytest.fixture(scope="module")
+def _openocd_session(request):
     target = _cli_target(request)
     print(
         f"OpenOCD using CLI --target={target} -> {OPENOCD_BOARD_CFG[target]}, "
         f"appimage_offset {OPENOCD_APPIMAGE_OFFSET[target]}"
     )
-    return OpenOCD(target=target)
+    session = OpenOCDSession(target)
+    yield session
+    session.kill()
+
+
+@pytest.fixture
+def openocd_dut(_openocd_session):
+    return _openocd_session
 
 
 def pytest_addoption(parser):
