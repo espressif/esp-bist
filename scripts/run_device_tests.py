@@ -3,7 +3,8 @@
 
 - One chip per invocation.
 - One pytest.main() per test app so a failure does not abort the rest.
-- Continue after failures; retry once when CI=true.
+- Stop an app at its first test that still fails after reruns, then
+  continue with the next app; retry once when CI=true.
 - Print a scoreboard at the end and exit 1 if anything failed.
 
 Usage:
@@ -160,6 +161,7 @@ class AppTestExecutor:
             report,
             "--reruns",
             "2",
+            "--exitfirst",
         ]
         if self.injection:
             args.append("--injection")
