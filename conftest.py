@@ -30,6 +30,7 @@ import contextlib
 import logging
 import os
 import queue
+import re
 import socket
 import subprocess
 import threading
@@ -176,8 +177,18 @@ class GDB_RISCV(object):
         self.executable = executable
         self.temp_file_path = os.path.join(self.current_dir, self.TEMP_FILE_NAME)
         self._gdb_process = None
+        # Set for tests on the shared QEMU: reset it right after connecting.
+        self.qemu_reset = False
 
     def attach(self, script):
+        if self.qemu_reset:
+            script = re.sub(
+                r"^(\s*target remote .*)$",
+                r"\1\nmonitor system_reset",
+                script,
+                count=1,
+                flags=re.MULTILINE,
+            )
         # Creates a temporary file with script content
         with open(self.temp_file_path, "w") as file:
             file.write(script)
@@ -358,21 +369,82 @@ def qemu_instance(request, target):
     qemu.stop(qemu_process)
 
 
+class QemuDebugSession(object):
+    """One debug QEMU (``-s -S``) for all tests of a module.
+
+    Each test's GDB script resets it with ``monitor system_reset`` right after
+    connecting (see ``GDB_RISCV.qemu_reset``). Connecting to the GDB stub
+    pauses the VM, so the reset and the breakpoints happen before the app runs.
+    """
+
+    GDB_PORT = 1234
+
+    def __init__(self):
+        self.qemu = None
+        self.process = None
+        self.output_queue = None
+        self._key = None
+
+    def get(self, directory, executable, target):
+        key = (directory, executable, target)
+        if self.process is not None and (
+            self.process.poll() is not None or key != self._key
+        ):
+            print("QEMU exited or the image changed, restarting it.")
+            self.stop()
+        if self.process is None:
+            self.qemu = QEMU_RISCV(directory, executable=executable, target=target)
+            self.process, self.output_queue = self.qemu.start(debug=True)
+            self._key = key
+        else:
+            print("Reusing running QEMU.")
+            self._drain()
+        return self.qemu, self.process, self.output_queue
+
+    def pause(self):
+        """Pause the VM between tests: QEMU stops it when a GDB client connects."""
+        if self.process is None or self.process.poll() is not None:
+            return
+        with contextlib.suppress(OSError):
+            socket.create_connection(("127.0.0.1", self.GDB_PORT), timeout=2).close()
+
+    def _drain(self):
+        """Drop output the app printed after the previous test finished reading."""
+        stale = 0
+        while True:
+            try:
+                self.output_queue.get(timeout=0.05)
+                stale += 1
+            except queue.Empty:
+                break
+        if stale:
+            print(f"Dropped {stale} QEMU output lines from the previous test.")
+
+    def stop(self):
+        if self.process is not None:
+            self.qemu.stop(self.process)
+        self.qemu = self.process = self.output_queue = self._key = None
+
+
+@pytest.fixture(scope="module")
+def _qemu_debug_session():
+    session = QemuDebugSession()
+    yield session
+    session.stop()
+
+
 @pytest.fixture
-def qemu_debug_instance(request, target):
+def qemu_debug_instance(request, target, _qemu_debug_session):
     executable = request.config.getoption("--executable")
-    qemu = QEMU_RISCV(
-        os.path.dirname(request.fspath), executable=executable, target=target
-    )
-    qemu_process, output_queue = qemu.start(debug=True)
-    yield qemu, qemu_process, output_queue
-    qemu.stop(qemu_process)
+    yield _qemu_debug_session.get(os.path.dirname(request.fspath), executable, target)
+    _qemu_debug_session.pause()
 
 
 @pytest.fixture
 def gdb_instance(request):
     executable = request.config.getoption("--executable")
     gdb = GDB_RISCV(os.path.dirname(request.fspath), executable=executable)
+    gdb.qemu_reset = "qemu_debug_instance" in request.fixturenames
     yield gdb
     if gdb._gdb_process is not None:
         gdb.stop()
