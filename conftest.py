@@ -226,6 +226,7 @@ class OpenOCD(object):
     RETRY_DELAY = 1
     GDB_PORT = 3333
     TCL_PORT = 6666
+    LOCALHOST = "127.0.0.1"
 
     def __init__(self, target):
         if target not in OPENOCD_BOARD_CFG:
@@ -301,11 +302,12 @@ class OpenOCD(object):
         """Read OpenOCD output in the background. Nobody reads the pty after
         startup, and OpenOCD blocks once the pty buffer is full."""
         proc = self.proc
+        read_size = 4096
 
         def drain():
             while True:
                 try:
-                    proc.read_nonblocking(4096, timeout=0.5)
+                    proc.read_nonblocking(read_size, timeout=0.5)
                 except pexpect.TIMEOUT:
                     continue
                 except Exception:
@@ -315,7 +317,7 @@ class OpenOCD(object):
 
     def tcl(self, command, timeout=2):
         """Run ``command`` on the OpenOCD TCL port and return its result."""
-        with socket.create_connection(("127.0.0.1", self.TCL_PORT), timeout) as s:
+        with socket.create_connection((self.LOCALHOST, self.TCL_PORT), timeout) as s:
             s.settimeout(timeout)
             s.sendall(command.encode() + b"\x1a")
             reply = b""
@@ -342,7 +344,7 @@ class OpenOCD(object):
             self.proc.terminate(force=False)
             deadline = time.monotonic() + 5
             while self.proc.isalive() and time.monotonic() < deadline:
-                time.sleep(0.05)
+                time.sleep(1)
             if self.proc.isalive():
                 self.proc.kill(signal.SIGKILL)
         self.proc = None
@@ -378,6 +380,7 @@ class QemuDebugSession(object):
     """
 
     GDB_PORT = 1234
+    LOCALHOST = "127.0.0.1"
 
     def __init__(self):
         self.qemu = None
@@ -402,11 +405,30 @@ class QemuDebugSession(object):
         return self.qemu, self.process, self.output_queue
 
     def pause(self):
-        """Pause the VM between tests: QEMU stops it when a GDB client connects."""
+        """Clear the test's breakpoints and pause the VM between tests.
+
+        The test's GDB is killed, not detached, so its breakpoints stay in
+        QEMU. A new connection clears them on the first core only, so on
+        multi-core targets a later test could stop on one. A detach clears
+        them on all cores (and resumes the VM); the second connection pauses
+        the VM again. GDB turns on multiprocess mode and QEMU keeps it across
+        connections, so the detach names process 1 (``D;1``), which holds
+        all cores.
+        """
         if self.process is None or self.process.poll() is not None:
             return
         with contextlib.suppress(OSError):
-            socket.create_connection(("127.0.0.1", self.GDB_PORT), timeout=2).close()
+            with socket.create_connection(
+                (self.LOCALHOST, self.GDB_PORT), timeout=2
+            ) as sock:
+                sock.sendall(b"$D;1#b0")
+                reply = b""
+                while not re.search(rb"\$(OK|E\d\d)#", reply):
+                    data = sock.recv(64)
+                    if not data:
+                        break
+                    reply += data
+            socket.create_connection((self.LOCALHOST, self.GDB_PORT), timeout=2).close()
 
     def _drain(self):
         """Drop output the app printed after the previous test finished reading."""
