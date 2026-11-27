@@ -1,7 +1,6 @@
 import pytest
 
 from tests.idf_targets import pytestmark  # noqa: F401
-import time
 import queue
 
 COMMON_CSRS = [
@@ -98,7 +97,6 @@ def cpu_reg_error_test(qemu_debug_instance, gdb_instance, reg_name, script=None)
     continue
     """.format(reg_name, reg_name)
     gdb_process = gdb_instance.attach(script)
-    time.sleep(5)  # Wait for GDB to attach and run the script
     try:
         # Attempt to read all current output from QEMU
         while True:

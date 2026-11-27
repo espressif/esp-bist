@@ -14,7 +14,6 @@ verifier instead.
 """
 
 import queue
-import time
 
 import pytest
 
@@ -49,7 +48,6 @@ def flash_error_test(qemu_debug_instance, gdb_instance, script, expected_outputs
     qemu, qemu_process, output_queue = qemu_debug_instance
     gdb = gdb_instance
     gdb_process = gdb.attach(script)
-    time.sleep(5)
     found_outputs = read_until(output_queue, expected_outputs)
     gdb.stop(gdb_process)
     for expected_output in expected_outputs:

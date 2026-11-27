@@ -4,7 +4,6 @@ Hardware interrupt is not expected to pass: no QEMU support for timer group 0/1.
 """
 
 import queue
-import time
 
 import pytest
 
@@ -45,7 +44,6 @@ def interrupt_error_test(qemu_debug_instance, gdb_instance, script, expected_out
     qemu, qemu_process, output_queue = qemu_debug_instance
     gdb = gdb_instance
     gdb_process = gdb.attach(script)
-    time.sleep(5)
     found_outputs = read_until(output_queue, expected_outputs)
     gdb.stop(gdb_process)
     for expected_output in expected_outputs:

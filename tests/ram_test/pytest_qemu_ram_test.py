@@ -1,4 +1,3 @@
-import time
 import queue
 
 from tests.idf_targets import pytestmark  # noqa: F401
@@ -63,7 +62,6 @@ def ram_error_test(
     continue
     """.format(test_bp, ignore_count, injected_value)
     gdb_process = gdb_instance.attach(script)
-    time.sleep(5)  # Wait for GDB to attach and run the script
     try:
         # Attempt to read all current output from QEMU
         while True:

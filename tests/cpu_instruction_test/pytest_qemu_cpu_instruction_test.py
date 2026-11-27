@@ -1,7 +1,6 @@
 import pytest
 
 from tests.idf_targets import pytestmark  # noqa: F401
-import time
 import queue
 
 
@@ -44,7 +43,6 @@ def cpu_instruction_error(
     continue
     """.format(test_bp, injected_value)
     gdb_process = gdb_instance.attach(script)
-    time.sleep(5)  # Wait for GDB to attach and run the script
     try:
         # Attempt to read all current output from QEMU
         while True:

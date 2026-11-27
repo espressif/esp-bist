@@ -1,4 +1,3 @@
-import time
 import queue
 
 from tests.idf_targets import pytestmark  # noqa: F401
@@ -27,14 +26,19 @@ def test_cpu_stack_success(qemu_instance, target):
 
     # Assert that each expected output was found in the output_lines
     for expected_output in expected_outputs:
-        assert expected_output in found_outputs, f"Expected output '{expected_output}' not found in QEMU output"
+        assert expected_output in found_outputs, (
+            f"Expected output '{expected_output}' not found in QEMU output"
+        )
 
-def cpu_stack_error(qemu_debug_instance, gdb_instance, test_name, test_bp, injected_value):
+
+def cpu_stack_error(
+    qemu_debug_instance, gdb_instance, test_name, test_bp, injected_value
+):
     qemu, qemu_process, output_queue = qemu_debug_instance
     gdb = gdb_instance
     expected_output = "{}:FAIL".format(test_name)
     output_lines = []
-    script = '''
+    script = """
     #connect to remote server
     target remote :1234
 
@@ -45,9 +49,8 @@ def cpu_stack_error(qemu_debug_instance, gdb_instance, test_name, test_bp, injec
         continue
     end
     continue
-    '''.format(test_bp, injected_value)
+    """.format(test_bp, injected_value)
     gdb_process = gdb_instance.attach(script)
-    time.sleep(5) # Wait for GDB to attach and run the script
     try:
         # Attempt to read all current output from QEMU
         while True:
@@ -59,7 +62,16 @@ def cpu_stack_error(qemu_debug_instance, gdb_instance, test_name, test_bp, injec
         print("No more output from QEMU.")
 
     gdb.stop(gdb_process)
-    assert any(expected_output in line for line in output_lines), "Expected output not found in QEMU output"
+    assert any(expected_output in line for line in output_lines), (
+        "Expected output not found in QEMU output"
+    )
+
 
 def test_cpu_stack_error(qemu_debug_instance, gdb_instance, target):
-    cpu_stack_error(qemu_debug_instance, gdb_instance, "test_BIST_Cpu_Stack_Overflow", "bist_cpu_stack_overflow_data", "10")
+    cpu_stack_error(
+        qemu_debug_instance,
+        gdb_instance,
+        "test_BIST_Cpu_Stack_Overflow",
+        "bist_cpu_stack_overflow_data",
+        "10",
+    )
