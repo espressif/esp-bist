@@ -37,9 +37,9 @@ def test_pc_success(qemu_instance, target):
             for expected_output in expected_outputs:
                 if expected_output in line and expected_output not in found_outputs:
                     found_outputs.append(expected_output)
-                    # If all expected outputs have been found, we can break the loop
-                    if len(found_outputs) == len(expected_outputs):
-                        break
+            # If all expected outputs have been found, we can break the loop
+            if len(found_outputs) == len(expected_outputs):
+                break
     except queue.Empty:
         print("No more output from QEMU.")
 
@@ -127,9 +127,9 @@ def test_pc_error_wdt(qemu_debug_instance, gdb_instance, target):
             for expected_output in expected_outputs:
                 if expected_output in line and expected_output not in found_outputs:
                     found_outputs.append(expected_output)
-                    # If all expected outputs have been found, we can break the loop
-                    if len(found_outputs) == len(expected_outputs):
-                        break
+            # If all expected outputs have been found, we can break the loop
+            if len(found_outputs) == len(expected_outputs):
+                break
     except queue.Empty:
         print("No more output from QEMU.")
 
