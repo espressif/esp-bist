@@ -26,6 +26,15 @@ _pc_test_1_addr = LP_CORE_USER_MEMORY_REGION_START + 0x2A28;
 _pc_test_2_addr = LP_CORE_USER_MEMORY_REGION_START + 0x34D4;
 #endif
 
+/*
+ * Carve a 128-byte PMP-granularity-aligned window at the top of usable LP SRAM
+ * exclusively for the software HP<->LP mailbox context. All private companion
+ * code, rodata, safe RAM, .data/.bss, and stack stay below _lp_mbox_base so HP
+ * PMP can lock [SOC_RTC_IRAM_LOW, _lp_mbox_base) with NONE (no R/W/X).
+ */
+_lp_mbox_base = (LP_CORE_USER_MEMORY_REGION_END - 0x80) & ~0x7F;
+__stack_top = _lp_mbox_base;
+
 MEMORY
 {
 #if CONFIG_ESP_BIST_PROGRAM_COUNTER_TEST
@@ -33,11 +42,12 @@ MEMORY
     pc_region_1(RX)  : ORIGIN = _pc_test_1_addr, LENGTH = 0x20
     lp_text_mid(RWX) : ORIGIN = _pc_test_1_addr + 0x20, LENGTH = _pc_test_2_addr - (_pc_test_1_addr + 0x20)
     pc_region_2(RX)  : ORIGIN = _pc_test_2_addr, LENGTH = 0x20
-    lp_data(RW)      : ORIGIN = _pc_test_2_addr + 0x20, LENGTH = LP_CORE_USER_MEMORY_REGION_END - (_pc_test_2_addr + 0x20)
+    lp_data(RW)      : ORIGIN = _pc_test_2_addr + 0x20, LENGTH = _lp_mbox_base - (_pc_test_2_addr + 0x20)
 #else
-    lp_text(RWX)     : ORIGIN = LP_CORE_USER_MEMORY_REGION_START, LENGTH = LP_CORE_USER_MEMORY_REGION_END - LP_CORE_USER_MEMORY_REGION_START
-    lp_data(RW)      : ORIGIN = LP_CORE_USER_MEMORY_REGION_START, LENGTH = LP_CORE_USER_MEMORY_REGION_END - LP_CORE_USER_MEMORY_REGION_START
+    lp_text(RWX)     : ORIGIN = LP_CORE_USER_MEMORY_REGION_START, LENGTH = _lp_mbox_base - LP_CORE_USER_MEMORY_REGION_START
+    lp_data(RW)      : ORIGIN = LP_CORE_USER_MEMORY_REGION_START, LENGTH = _lp_mbox_base - LP_CORE_USER_MEMORY_REGION_START
 #endif
+    lp_mbox(RW)      : ORIGIN = _lp_mbox_base, LENGTH = LP_CORE_USER_MEMORY_REGION_END - _lp_mbox_base
 }
 
 SECTIONS
@@ -118,15 +128,14 @@ SECTIONS
 
     /*
      * Safe RAM sits below the marched region (matches bist_ram.c): backup
-     * buffer + March stack, plus the software-mailbox context. The mailbox
-     * must not be marched while the HP agent is online.
+     * buffer + March stack. The software-mailbox context lives above
+     * __stack_top in lp_mbox so it is also outside the marched span.
      */
     .dram0.safe_ram (NOLOAD) :
     {
         . = ALIGN(4);
         _safe_ram_start = ABSOLUTE(.);
         KEEP(*(.dram0.safe_ram));
-        *lp_core_mailbox_impl_sw*(.bss .bss.* .sbss .sbss.*);
         _safe_ram_end = ABSOLUTE(.);
     } > lp_data
 
@@ -146,7 +155,10 @@ SECTIONS
 
     .bss ALIGN(4) :
     {
-        *(EXCLUDE_FILE(*lp_core_mailbox_impl_sw*) .bss .bss.* .sbss .sbss.*)
+        *(.bss)
+        *(EXCLUDE_FILE(*lp_core_mailbox_impl_sw*) .bss.*)
+        *(.sbss)
+        *(.sbss.*)
         PROVIDE(end = .);
         . = ALIGN(4);
     } > lp_data
@@ -165,4 +177,15 @@ SECTIONS
     LP_CORE_DATA_END()
 
     _bist_ram_test_end = __stack_top;
+
+    /* Software HP<->LP mailbox context: isolated above __stack_top in lp_mbox
+     * while private LP ISR pointers (s_intr_handler in .sbss) stay in .bss. */
+    . = ORIGIN(lp_mbox);
+    .dram0.mbox_ram (NOLOAD) :
+    {
+        . = ALIGN(4);
+        _lp_mbox_start = ABSOLUTE(.);
+        *(.bss.g_lp_core_mailbox_impl_sw_ctx);
+        _lp_mbox_end = ABSOLUTE(.);
+    } > lp_mbox
 }

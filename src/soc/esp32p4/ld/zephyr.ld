@@ -151,16 +151,18 @@ SECTIONS
         _safe_ram_end = ABSOLUTE(.);
     } > ram
 
-    .dram0.overflow (NOLOAD) :
+    _stack_top = ORIGIN(ram) + LENGTH(ram);
+    __stack_top = _stack_top;
+
+    .dram0.overflow _stack_top - 0x80 (NOLOAD) :
     {
-        . = ALIGN(4);
         _stack_overflow_protection_end = .;
         . += 0x10;
         _stack_overflow_protection_start = .;
     } > ram
 
-    _stack_top = ORIGIN(ram) + LENGTH(ram);
-    __stack_top = _stack_top;
+    ASSERT(_safe_ram_end <= _stack_overflow_protection_end,
+           "LP RAM: .dram0.safe_ram overlaps the stack guard")
 
 #include <zephyr/linker/debug-sections.ld>
 

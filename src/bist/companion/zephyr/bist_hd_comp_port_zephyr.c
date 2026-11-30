@@ -25,6 +25,8 @@
 
 #include <ulp_lp_core_utils.h>
 
+#include "bist_hd_comp_lock.h"
+
 #if !DT_NODE_EXISTS(DT_PATH(mbox_consumer))
 #error "Host Diagnostics needs an /mbox-consumer node with tx and rx channels"
 #endif
@@ -211,3 +213,10 @@ void bist_hd_comp_port_delay_us(uint32_t us)
 	while (bist_hd_comp_port_elapsed_us(start) < us) {
 	}
 }
+
+#if !defined(IS_ULP_COCPU) || defined(SOC_TARGET_ESP32P4)
+int bist_hd_comp_port_lock_lp_protection(void)
+{
+	return bist_hd_comp_lock_lp_peri_pms();
+}
+#endif

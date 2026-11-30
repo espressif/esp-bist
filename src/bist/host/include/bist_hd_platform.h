@@ -90,6 +90,15 @@ void bist_hd_platform_preempt_lock(void);
  */
 void bist_hd_platform_preempt_unlock(void);
 
+/**
+ * @brief Revoke HP hardware access to LP safety-critical state.
+ *
+ * Locks PMP and/or APM regions over LP_WDT and companion LP SRAM.
+ *
+ * @return 0 on success, -1 on failure or unsupported hardware.
+ */
+int bist_hd_platform_lock_lp_protection(void);
+
 #ifdef __cplusplus
 }
 #endif

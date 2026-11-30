@@ -439,6 +439,13 @@ int bist_hd_companion_init(void)
         return -1;
     }
 
+    /* Fail closed if the host already modified the LP permission map. */
+    ESP_LOGD(TAG, "init: lock LP protection");
+    if (bist_hd_comp_port_lock_lp_protection() != 0) {
+        ESP_LOGE(TAG, "lp lockdown");
+        goto fail;
+    }
+
 #ifdef CONFIG_ESP_BIST_STACK_TEST
     ESP_LOGD(TAG, "init: stack canary");
     bist_cpu_stack_overflow_init();

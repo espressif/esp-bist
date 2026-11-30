@@ -48,6 +48,7 @@ function(bist_hd_collect_hp_sources os_port out_srcs out_incs)
         list(APPEND _srcs
             "host/zephyr/bist_hd_transport_zephyr.c"
             "host/zephyr/bist_hd_platform_zephyr.c"
+            "host/zephyr/bist_hd_zephyr_pmp.c"
         )
     else()
         message(FATAL_ERROR "bist_hd_collect_hp_sources: unsupported os_port '${os_port}'")

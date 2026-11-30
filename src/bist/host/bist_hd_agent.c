@@ -18,8 +18,13 @@
 #include "bist_hd_platform.h"
 #include "bist_hd_protocol.h"
 #include "bist_hd_transport.h"
+#include "bist_log.h"
 
 #include "bist_conf.h"
+
+#ifdef CONFIG_ESP_BIST_HD_LOCK_LP_MEM_PMP
+static const char *TAG = "hd_agent";
+#endif
 
 static int s_started;
 static int s_have_seq;
@@ -126,6 +131,13 @@ int bist_hd_agent_start(void)
     if (bist_hd_platform_start_worker(agent_worker, NULL) != 0) {
         return -1;
     }
+
+#ifdef CONFIG_ESP_BIST_HD_LOCK_LP_MEM_PMP
+    /* Applied after AGENT_READY to permit early application LP_WDT setup. */
+    if (bist_hd_platform_lock_lp_protection() != 0) {
+        ESP_LOGE(TAG, "LP protection lockdown not applied");
+    }
+#endif
 
     s_started = 1;
     return 0;
