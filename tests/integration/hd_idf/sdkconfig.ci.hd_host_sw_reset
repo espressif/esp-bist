@@ -1,4 +1,6 @@
-# Fail-closed FFI: the QM HP host illegally calls esp_restart() (SW_CPU) after
-# supervision is armed; LP_WDT tamper recovery escalates it into a full LP_WDT
-# system reset.
+# Fail-closed FFI (software tamper-recovery path): disable the hardware PMP/PMS
+# lockdown so the QM HP host's illegal esp_restart() (SW_CPU) actually reaches
+# init_disable_rtc_wdt and disarms LP_WDT; the companion's 2 * WDT_TIMEOUT_US
+# re-arm check then escalates the violation into a full LP_WDT system reset.
+CONFIG_ESP_BIST_HD_LOCK_LP_MEM_PMP=n
 CONFIG_BIST_HD_TEST_HOST_SW_RESET=y

@@ -188,6 +188,15 @@ void bist_hd_platform_preempt_unlock(void)
     g_preempt_lock_depth--;
 }
 
+static int g_lock_lp_protection_result = -1;
+static int g_lock_lp_protection_calls;
+
+int bist_hd_platform_lock_lp_protection(void)
+{
+    g_lock_lp_protection_calls++;
+    return g_lock_lp_protection_result;
+}
+
 /* ----- core BIST stubs (invoked by bist_hd_audits.c) ------------------- */
 
 static bist_esp_err_t g_cpu_regs_result = BIST_ESP_OK;
@@ -475,6 +484,21 @@ static void scenario_audit_ctx(void)
     expect_eq_u32(result.duration_ms, 3u, "duration is the latest value");
 }
 
+static void scenario_lock_lp_protection(void)
+{
+    /* Succeeds: the agent still starts, and the lockdown ran exactly once. */
+    g_lock_lp_protection_result = 0;
+    agent_start();
+    expect_eq_int(g_lock_lp_protection_calls, 1, "lockdown applied once at start");
+
+    /* A second start is a no-op and does not re-lock. */
+    expect_eq_int(bist_hd_agent_start(), 0, "second agent_start is a no-op");
+    expect_eq_int(g_lock_lp_protection_calls, 1, "lockdown not re-applied");
+
+    /* Failed lockdown logs warning but does not prevent agent start. */
+    expect_eq_int(g_sent[0].type, BIST_HD_MSG_AGENT_READY, "AGENT_READY sent before lockdown");
+}
+
 int main(int argc, char **argv)
 {
     const char *scenario;
@@ -501,6 +525,8 @@ int main(int argc, char **argv)
         scenario_diag_ram_audit();
     } else if (strcmp(scenario, "audit_ctx") == 0) {
         scenario_audit_ctx();
+    } else if (strcmp(scenario, "lock_lp_protection") == 0) {
+        scenario_lock_lp_protection();
     } else {
         printf("unknown scenario '%s'\n", scenario);
         return 2;

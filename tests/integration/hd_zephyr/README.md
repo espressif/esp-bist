@@ -18,6 +18,8 @@ under test and must be built exactly as a product would build it.
 | `bist.hd.reset_cause` | ztest, `expect_reboot` | Starving the agent resets the host, and `hwinfo` names the cause as a watchdog rather than a panic |
 | `bist.hd.key_mismatch` | console | A host built with `CONFIG_ESP_BIST_HD_CHALLENGE_KEY=0x5A5A5A5A` (HP image only) answers wrongly every round and is reset |
 | `bist.hd.starved_agent` | console | Same starvation as `reset_cause`, observed black-box with no help from the firmware under test |
+| `bist.hd.skip_checkpoint` | console | Host answers Q&A challenges correctly but never reports checkpoints; the companion's checkpoint deadline alone forces a reset |
+| `bist.hd.lp_lockdown` | console | Probes PMP `LP_WDT` and companion LP SRAM deny (C5/P4), companion-owned `HP2LP_PERI_PMS` self-lock (P4), and `LP_APM0` region + REE0 master locks (C5), logs `test_HD_lp_lockdown:PASS`, then executes an unguarded LP tamper/stall that resets the SoC (ESP32-C6 excluded) |
 
 There are no test hooks in `src/bist/`; a fail-closed build and a product build
 differ only in this app's code and Kconfig.

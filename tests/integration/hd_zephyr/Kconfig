@@ -18,4 +18,13 @@ config BIST_HD_TEST_SKIP_CHECKPOINT
 	  bist_hd_checkpoint_reached(), so the companion's checkpoint deadline
 	  is the only path to safe state.
 
+config BIST_HD_TEST_LP_LOCKDOWN
+	bool "Verify APM/PMP/PMS hardware lockdown and attempt unguarded LP tamper"
+	help
+	  Probes active LP hardware FFI barriers on target SoC (static
+	  PMP deny over LP_WDT on ESP32-C5/P4, companion HP2LP_PERI_PMS
+	  self-lock on ESP32-P4, and LP_APM0 filtering on ESP32-C5),
+	  verifies companion liveness, and triggers an unguarded LP tamper
+	  forcing an LP_WDT reset.
+
 source "Kconfig.zephyr"

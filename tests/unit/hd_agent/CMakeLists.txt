@@ -49,6 +49,7 @@ set(HD_AGENT_SCENARIOS
     diag_req_handled
     diag_ram_audit
     audit_ctx
+    lock_lp_protection
 )
 
 foreach(scenario IN LISTS HD_AGENT_SCENARIOS)

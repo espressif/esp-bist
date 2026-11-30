@@ -78,6 +78,8 @@ static uint32_t g_diag_payloads[DIAG_LOG_MAX];
 static int g_wdt_inits;
 static int g_wdt_feeds;
 static int g_send_fail;
+static int g_lock_calls;
+static int g_lock_fail;
 
 static int g_failures;
 
@@ -275,6 +277,15 @@ void bist_hd_comp_port_delay_us(uint32_t us)
     (void)us;
 }
 
+int bist_hd_comp_port_lock_lp_protection(void)
+{
+    if (g_lock_fail) {
+        return -1;
+    }
+    g_lock_calls++;
+    return 0;
+}
+
 /* --- stubbed target dependencies --- */
 
 void lp_wdt_init(uint32_t timeout_us)
@@ -334,6 +345,7 @@ static void scenario_ready(void)
     expect_true((g_last_lp_status & BIST_HD_BIT_CPU_REG) != 0u, "post-boot CPU test passed");
     expect_eq_int(g_wdt_inits, 1, "LP watchdog armed after post-boot");
     expect_eq_int(g_safe_state_notifies, 0, "no safe state");
+    expect_eq_int(g_lock_calls, 1, "lockdown applied once at init");
 }
 
 static void scenario_no_ready(void)
@@ -343,6 +355,36 @@ static void scenario_no_ready(void)
     expect_eq_int(g_safe_state_notifies, 1, "missing AGENT_READY is safe state");
     expect_eq_int(g_wdt_inits, 1, "safe state arms LP watchdog on missing AGENT_READY");
     expect_eq_int(g_lp_status_sent, 0, "no status before the host is known ready");
+}
+
+static void scenario_lock_denied(void)
+{
+    /* Denied lockdown enters safe state and arms LP_WDT. */
+    g_lock_fail = 1;
+    queue_agent_ready();
+
+    expect_eq_int(bist_hd_companion_init(), -1, "init fails when the lockdown is denied");
+    expect_eq_int(g_safe_state_notifies, 1, "denied lockdown is safe state");
+    expect_eq_int(g_wdt_inits, 1, "safe state still arms LP watchdog");
+    expect_eq_int(g_lp_status_sent, 0, "no post-boot status once the lockdown failed");
+}
+
+static void scenario_lock_applied_once(void)
+{
+    g_mode = AGENT_WRONG_VALUE;
+    init_ok();
+    expect_eq_int(g_lock_calls, 1, "init applies the lockdown once");
+
+    /* Safe-state transition does not re-apply lockdown. */
+    queue_checkpoint(1);
+    expect_eq_int(bist_hd_companion_loop(), -1, "first round enters safe state");
+    expect_eq_int(g_lock_calls, 1, "safe-state LP_WDT arm does not re-lock");
+
+    /* 2x timeout re-arm does not re-apply lockdown. */
+    g_elapsed_us = 2u * (uint32_t)CONFIG_ESP_BIST_WDT_TIMEOUT_US;
+    expect_eq_int(bist_hd_companion_loop(), 0, "safe-state loop at 2x timeout");
+    expect_eq_int(g_lock_calls, 1, "WDT re-arm does not re-lock");
+    expect_eq_int(g_wdt_inits, 3, "LP_WDT is still armed and re-armed");
 }
 
 static void scenario_ready_wrong_type(void)
@@ -738,6 +780,10 @@ int main(int argc, char **argv)
         scenario_ready();
     } else if (strcmp(scenario, "no_ready") == 0) {
         scenario_no_ready();
+    } else if (strcmp(scenario, "lock_denied") == 0) {
+        scenario_lock_denied();
+    } else if (strcmp(scenario, "lock_applied_once") == 0) {
+        scenario_lock_applied_once();
     } else if (strcmp(scenario, "ready_wrong_type") == 0) {
         scenario_ready_wrong_type();
     } else if (strcmp(scenario, "postboot_fail") == 0) {

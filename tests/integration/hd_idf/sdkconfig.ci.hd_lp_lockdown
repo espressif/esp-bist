@@ -1,0 +1,4 @@
+# Hardware FFI lockdown validation (ESP32-C5/P4): verifies PMP store faults,
+# companion HP2LP_PERI_PMS self-lock (P4), and LP_APM0 filtering/locks (C5),
+# then triggers an unguarded LP tamper forcing an LP_WDT system reset.
+CONFIG_BIST_HD_TEST_LP_LOCKDOWN=y

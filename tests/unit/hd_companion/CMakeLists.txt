@@ -41,6 +41,8 @@ enable_testing()
 set(HD_COMPANION_SCENARIOS
     ready
     no_ready
+    lock_denied
+    lock_applied_once
     ready_wrong_type
     postboot_fail
     qa_pass
