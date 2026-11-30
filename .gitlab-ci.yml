@@ -625,6 +625,10 @@ build_zephyr_twister:
     - idf.py -B build_${IDF_TARGET}_hd_skip_checkpoint build
     - idf.py -B build_${IDF_TARGET}_hd_host_sw_reset -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.ci.hd_host_sw_reset" set-target $IDF_TARGET
     - idf.py -B build_${IDF_TARGET}_hd_host_sw_reset build
+    - if [ "$IDF_TARGET" != "esp32c6" ]; then
+        idf.py -B build_${IDF_TARGET}_hd_lp_lockdown -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.ci.hd_lp_lockdown" set-target $IDF_TARGET;
+        idf.py -B build_${IDF_TARGET}_hd_lp_lockdown build;
+      fi
   rules:
     - if: '"$[[ inputs.run_build_docs ]]" == "true"'
       when: never
@@ -634,10 +638,7 @@ build_zephyr_twister:
     expire_in: 1 week
     paths:
       - samples/idf/build_${IDF_TARGET}/
-      - tests/integration/hd_idf/build_${IDF_TARGET}_hd_key_mismatch/
-      - tests/integration/hd_idf/build_${IDF_TARGET}_hd_starved_agent/
-      - tests/integration/hd_idf/build_${IDF_TARGET}_hd_skip_checkpoint/
-      - tests/integration/hd_idf/build_${IDF_TARGET}_hd_host_sw_reset/
+      - tests/integration/hd_idf/build_${IDF_TARGET}_hd_*/
   tags: [build]
 
 build_idf_samples:
