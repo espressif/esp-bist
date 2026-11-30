@@ -1,5 +1,4 @@
 import queue
-import time
 
 import pytest
 
@@ -44,7 +43,6 @@ def read_until(output_queue, expected_outputs):
 def pc_error_test(qemu_debug_instance, gdb_instance, script, expected_outputs):
     _, _, output_queue = qemu_debug_instance
     gdb_process = gdb_instance.attach(script)
-    time.sleep(1)
     try:
         found_outputs = read_until(output_queue, expected_outputs)
     finally:

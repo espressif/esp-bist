@@ -26,9 +26,12 @@ QEMU uses the same ``target`` as idf-ci (``@pytest.mark.parametrize`` / ``tests/
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import queue
+import re
+import socket
 import subprocess
 import threading
 import signal
@@ -174,8 +177,18 @@ class GDB_RISCV(object):
         self.executable = executable
         self.temp_file_path = os.path.join(self.current_dir, self.TEMP_FILE_NAME)
         self._gdb_process = None
+        # Set for tests on the shared QEMU: reset it right after connecting.
+        self.qemu_reset = False
 
     def attach(self, script):
+        if self.qemu_reset:
+            script = re.sub(
+                r"^(\s*target remote .*)$",
+                r"\1\nmonitor system_reset",
+                script,
+                count=1,
+                flags=re.MULTILINE,
+            )
         # Creates a temporary file with script content
         with open(self.temp_file_path, "w") as file:
             file.write(script)
@@ -212,6 +225,8 @@ class OpenOCD(object):
     MAX_RETRIES = 3
     RETRY_DELAY = 1
     GDB_PORT = 3333
+    TCL_PORT = 6666
+    LOCALHOST = "127.0.0.1"
 
     def __init__(self, target):
         if target not in OPENOCD_BOARD_CFG:
@@ -274,6 +289,7 @@ class OpenOCD(object):
                 )
                 if self.proc and self.proc.isalive():
                     self.proc.expect_exact("bist_openocd_ready", timeout=30)
+                    self._start_drain()
                     return self
             except Exception as e:
                 logging.error("OpenOCD start failed (%s): %s", type(e).__name__, e)
@@ -282,13 +298,54 @@ class OpenOCD(object):
 
         raise RuntimeError(f"Failed to run OpenOCD after {self.MAX_RETRIES} attempts")
 
+    def _start_drain(self):
+        """Read OpenOCD output in the background. Nobody reads the pty after
+        startup, and OpenOCD blocks once the pty buffer is full."""
+        proc = self.proc
+        read_size = 4096
+
+        def drain():
+            while True:
+                try:
+                    proc.read_nonblocking(read_size, timeout=0.5)
+                except pexpect.TIMEOUT:
+                    continue
+                except Exception:
+                    return
+
+        threading.Thread(target=drain, daemon=True).start()
+
+    def tcl(self, command, timeout=2):
+        """Run ``command`` on the OpenOCD TCL port and return its result."""
+        with socket.create_connection((self.LOCALHOST, self.TCL_PORT), timeout) as s:
+            s.settimeout(timeout)
+            s.sendall(command.encode() + b"\x1a")
+            reply = b""
+            while not reply.endswith(b"\x1a"):
+                chunk = s.recv(4096)
+                if not chunk:
+                    break
+                reply += chunk
+        return reply.rstrip(b"\x1a").decode(errors="ignore").strip()
+
+    def is_healthy(self):
+        """True if OpenOCD runs and still reaches the target over JTAG."""
+        if self.proc is None or not self.proc.isalive():
+            return False
+        try:
+            state = self.tcl("[target current] curstate")
+        except OSError:
+            return False
+        return state in ("running", "halted", "debug-running")
+
     def kill(self):
         if self.proc is not None and self.proc.isalive():
             print("Terminating OpenOCD process.")
             self.proc.terminate(force=False)
-            try:
-                self.proc.wait(timeout=5)
-            except Exception:
+            deadline = time.monotonic() + 5
+            while self.proc.isalive() and time.monotonic() < deadline:
+                time.sleep(1)
+            if self.proc.isalive():
                 self.proc.kill(signal.SIGKILL)
         self.proc = None
 
@@ -314,34 +371,152 @@ def qemu_instance(request, target):
     qemu.stop(qemu_process)
 
 
+class QemuDebugSession(object):
+    """One debug QEMU (``-s -S``) for all tests of a module.
+
+    Each test's GDB script resets it with ``monitor system_reset`` right after
+    connecting (see ``GDB_RISCV.qemu_reset``). Connecting to the GDB stub
+    pauses the VM, so the reset and the breakpoints happen before the app runs.
+    """
+
+    GDB_PORT = 1234
+    LOCALHOST = "127.0.0.1"
+
+    def __init__(self):
+        self.qemu = None
+        self.process = None
+        self.output_queue = None
+        self._key = None
+
+    def get(self, directory, executable, target):
+        key = (directory, executable, target)
+        if self.process is not None and (
+            self.process.poll() is not None or key != self._key
+        ):
+            print("QEMU exited or the image changed, restarting it.")
+            self.stop()
+        if self.process is None:
+            self.qemu = QEMU_RISCV(directory, executable=executable, target=target)
+            self.process, self.output_queue = self.qemu.start(debug=True)
+            self._key = key
+        else:
+            print("Reusing running QEMU.")
+            self._drain()
+        return self.qemu, self.process, self.output_queue
+
+    def pause(self):
+        """Clear the test's breakpoints and pause the VM between tests.
+
+        The test's GDB is killed, not detached, so its breakpoints stay in
+        QEMU. A new connection clears them on the first core only, so on
+        multi-core targets a later test could stop on one. A detach clears
+        them on all cores (and resumes the VM); the second connection pauses
+        the VM again. GDB turns on multiprocess mode and QEMU keeps it across
+        connections, so the detach names process 1 (``D;1``), which holds
+        all cores.
+        """
+        if self.process is None or self.process.poll() is not None:
+            return
+        with contextlib.suppress(OSError):
+            with socket.create_connection(
+                (self.LOCALHOST, self.GDB_PORT), timeout=2
+            ) as sock:
+                sock.sendall(b"$D;1#b0")
+                reply = b""
+                while not re.search(rb"\$(OK|E\d\d)#", reply):
+                    data = sock.recv(64)
+                    if not data:
+                        break
+                    reply += data
+            socket.create_connection((self.LOCALHOST, self.GDB_PORT), timeout=2).close()
+
+    def _drain(self):
+        """Drop output the app printed after the previous test finished reading."""
+        stale = 0
+        while True:
+            try:
+                self.output_queue.get(timeout=0.05)
+                stale += 1
+            except queue.Empty:
+                break
+        if stale:
+            print(f"Dropped {stale} QEMU output lines from the previous test.")
+
+    def stop(self):
+        if self.process is not None:
+            self.qemu.stop(self.process)
+        self.qemu = self.process = self.output_queue = self._key = None
+
+
+@pytest.fixture(scope="module")
+def _qemu_debug_session():
+    session = QemuDebugSession()
+    yield session
+    session.stop()
+
+
 @pytest.fixture
-def qemu_debug_instance(request, target):
+def qemu_debug_instance(request, target, _qemu_debug_session):
     executable = request.config.getoption("--executable")
-    qemu = QEMU_RISCV(
-        os.path.dirname(request.fspath), executable=executable, target=target
-    )
-    qemu_process, output_queue = qemu.start(debug=True)
-    yield qemu, qemu_process, output_queue
-    qemu.stop(qemu_process)
+    yield _qemu_debug_session.get(os.path.dirname(request.fspath), executable, target)
+    _qemu_debug_session.pause()
 
 
 @pytest.fixture
 def gdb_instance(request):
     executable = request.config.getoption("--executable")
     gdb = GDB_RISCV(os.path.dirname(request.fspath), executable=executable)
+    gdb.qemu_reset = "qemu_debug_instance" in request.fixturenames
     yield gdb
     if gdb._gdb_process is not None:
         gdb.stop()
 
 
-@pytest.fixture
-def openocd_dut(request):
+class OpenOCDSession(object):
+    """One OpenOCD for all injection tests of a module.
+
+    ``run()`` reuses the running OpenOCD while it still reaches the target and
+    starts a new one otherwise, for example after an RTS reset or flash, which
+    also resets the on-chip USB-JTAG. GDB disconnects at the end of each test;
+    OpenOCD keeps running until the module ends.
+    """
+
+    def __init__(self, target):
+        self.target = target
+        self.ocd = None
+
+    @contextlib.contextmanager
+    def run(self):
+        if self.ocd is None or not self.ocd.is_healthy():
+            if self.ocd is not None:
+                print("OpenOCD lost the target, restarting it.")
+                self.ocd.kill()
+            self.ocd = OpenOCD(target=self.target).run()
+        else:
+            print("Reusing running OpenOCD.")
+        yield self.ocd
+
+    def kill(self):
+        if self.ocd is not None:
+            self.ocd.kill()
+            self.ocd = None
+
+
+@pytest.fixture(scope="module")
+def _openocd_session(request):
     target = _cli_target(request)
     print(
         f"OpenOCD using CLI --target={target} -> {OPENOCD_BOARD_CFG[target]}, "
         f"appimage_offset {OPENOCD_APPIMAGE_OFFSET[target]}"
     )
-    return OpenOCD(target=target)
+    session = OpenOCDSession(target)
+    yield session
+    session.kill()
+
+
+@pytest.fixture
+def openocd_dut(_openocd_session):
+    return _openocd_session
 
 
 def pytest_addoption(parser):
@@ -357,6 +532,22 @@ def pytest_addoption(parser):
         default=False,
         help="Include fault-injection tests (excluded by default).",
     )
+
+
+def pytest_generate_tests(metafunc):
+    """Give injection tests a plain serial console."""
+    definition = metafunc.definition
+    if definition.get_closest_marker("injection") and not definition.get_closest_marker(
+        "injection_rts_reset"
+    ):
+        metafunc.parametrize("embedded_services", ["serial"], indirect=True)
+
+
+@pytest.fixture
+def port(request):
+    """``--port``, else ``ESPPORT``. pytest-embedded reads ``ESPPORT`` only for
+    the ``esp`` service, and injection tests use plain ``serial``."""
+    return request.config.getoption("port", None) or os.getenv("ESPPORT")
 
 
 def pytest_collection_modifyitems(config, items):

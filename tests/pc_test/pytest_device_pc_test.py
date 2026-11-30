@@ -15,6 +15,8 @@ def test_pc_success(dut, target):
 
 
 @pytest.mark.injection
+# Expects "Reset reason: 1" from the RTS reset at dut setup.
+@pytest.mark.injection_rts_reset
 def test_pc_error_wdt_device(openocd_dut, gdb_instance, dut, target):
     expected_outputs = ["Reset reason: 1", "Reset reason: 7"]
     script = """
@@ -45,7 +47,6 @@ def test_pc_error_wdt_device(openocd_dut, gdb_instance, dut, target):
     time.sleep(5)
     with openocd_dut.run():
         gdb_process = gdb_instance.attach(script)
-        time.sleep(5)  # Wait for GDB to attach and run the script
         try:
             for expected_output in expected_outputs:
                 dut.expect(expected_output, timeout=30)

@@ -1,7 +1,6 @@
 import pytest
 
 from tests.idf_targets import pytestmark  # noqa: F401
-import time
 import queue
 
 COMMON_CSRS = [
@@ -66,9 +65,9 @@ def test_cpu_reg_success(qemu_instance, target):
             for expected_output in expected_outputs:
                 if expected_output in line and expected_output not in found_outputs:
                     found_outputs.append(expected_output)
-                    # If all expected outputs have been found, we can break the loop
-                    if len(found_outputs) == len(expected_outputs):
-                        break
+            # If all expected outputs have been found, we can break the loop
+            if len(found_outputs) == len(expected_outputs):
+                break
     except queue.Empty:
         print("No more output from QEMU.")
 
@@ -98,7 +97,6 @@ def cpu_reg_error_test(qemu_debug_instance, gdb_instance, reg_name, script=None)
     continue
     """.format(reg_name, reg_name)
     gdb_process = gdb_instance.attach(script)
-    time.sleep(5)  # Wait for GDB to attach and run the script
     try:
         # Attempt to read all current output from QEMU
         while True:

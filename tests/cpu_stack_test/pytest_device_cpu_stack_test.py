@@ -1,5 +1,3 @@
-import time
-
 import pytest
 
 from tests.idf_targets import pytestmark  # noqa: F401
@@ -32,10 +30,8 @@ def cpu_stack_error(openocd_dut, gdb_instance, dut, test_name, test_bp, injected
     end
     continue
     """.format(test_bp, injected_value)
-    time.sleep(1)
     with openocd_dut.run():
         gdb_process = gdb_instance.attach(script)
-        time.sleep(5)  # Wait for GDB to attach and run the script
         try:
             dut.expect(expected_output, timeout=30)
         finally:

@@ -1,7 +1,5 @@
 """On-device fault injection for the reciprocal interrupt tests."""
 
-import time
-
 import pytest
 
 from tests.idf_targets import pytestmark  # noqa: F401
@@ -33,7 +31,6 @@ def interrupt_error_test_device(
     openocd_dut, gdb_instance, dut, script, expected_outputs
 ):
     """Run ``script`` and require each string in ``expected_outputs`` on the serial port."""
-    time.sleep(1)
     with openocd_dut.run():
         gdb_process = gdb_instance.attach(script)
         try:

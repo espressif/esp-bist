@@ -71,6 +71,7 @@ def test_flash_success(dut, target):
 
 
 @pytest.mark.injection
+@pytest.mark.injection_rts_reset
 @pytest.mark.parametrize("core", CORES, ids=lambda core: f"core{core}")
 @pytest.mark.parametrize("field", CRC_FIELDS, ids=CRC_FIELDS)
 def test_flash_crc_error_device(openocd_dut, gdb_instance, dut, core, field, target):

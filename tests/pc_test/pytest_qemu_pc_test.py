@@ -1,4 +1,3 @@
-import time
 import queue
 
 from tests.idf_targets import pytestmark  # noqa: F401
@@ -8,7 +7,7 @@ from tests.idf_targets import pytestmark  # noqa: F401
 # holds a fifth entry (TCM region) and places the array at $sp + 12, while the
 # other SoCs place it at $sp. Locate the first element by matching the known
 # pointer pair instead of assuming a fixed offset.
-LOCATE_PC_TEST_ARRAY = '''
+LOCATE_PC_TEST_ARRAY = """
         set $slot = 0
         set $i = 0
         while $i < 12
@@ -20,7 +19,7 @@ LOCATE_PC_TEST_ARRAY = '''
             end
             set $i = $i + 1
         end
-'''
+"""
 
 
 def test_pc_success(qemu_instance, target):
@@ -38,25 +37,30 @@ def test_pc_success(qemu_instance, target):
             for expected_output in expected_outputs:
                 if expected_output in line and expected_output not in found_outputs:
                     found_outputs.append(expected_output)
-                    # If all expected outputs have been found, we can break the loop
-                    if len(found_outputs) == len(expected_outputs):
-                        break
+            # If all expected outputs have been found, we can break the loop
+            if len(found_outputs) == len(expected_outputs):
+                break
     except queue.Empty:
         print("No more output from QEMU.")
 
     # Assert that each expected output was found in the output_lines
     for expected_output in expected_outputs:
-        assert expected_output in found_outputs, f"Expected output '{expected_output}' not found in QEMU output"
+        assert expected_output in found_outputs, (
+            f"Expected output '{expected_output}' not found in QEMU output"
+        )
 
-'''
+
+"""
 The script inject the wrong expected value to the PC BIST test, without triggering WDT
-'''
+"""
+
+
 def test_pc_error_no_wdt(qemu_debug_instance, gdb_instance, target):
     qemu, qemu_process, output_queue = qemu_debug_instance
     gdb = gdb_instance
     expected_output = "test_BIST_PC:FAIL"
     output_lines = []
-    script = '''
+    script = """
     #connect to remote server
     target remote :1234
 
@@ -72,9 +76,8 @@ def test_pc_error_no_wdt(qemu_debug_instance, gdb_instance, target):
         continue
     end
     continue
-    '''.format(locate=LOCATE_PC_TEST_ARRAY)
+    """.format(locate=LOCATE_PC_TEST_ARRAY)
     gdb_process = gdb_instance.attach(script)
-    time.sleep(5) # Wait for GDB to attach and run the script
     try:
         # Attempt to read all current output from QEMU
         while True:
@@ -86,7 +89,10 @@ def test_pc_error_no_wdt(qemu_debug_instance, gdb_instance, target):
         print("No more output from QEMU.")
 
     gdb.stop(gdb_process)
-    assert any(expected_output in line for line in output_lines), "Expected output not found in QEMU output"
+    assert any(expected_output in line for line in output_lines), (
+        "Expected output not found in QEMU output"
+    )
+
 
 def test_pc_error_wdt(qemu_debug_instance, gdb_instance, target):
     qemu, qemu_process, output_queue = qemu_debug_instance
@@ -95,7 +101,7 @@ def test_pc_error_wdt(qemu_debug_instance, gdb_instance, target):
     output_lines = []
     found_outputs = []
 
-    script = '''
+    script = """
     #connect to remote server
     target remote :1234
 
@@ -110,9 +116,8 @@ def test_pc_error_wdt(qemu_debug_instance, gdb_instance, target):
         continue
     end
     continue
-    '''.format(locate=LOCATE_PC_TEST_ARRAY)
+    """.format(locate=LOCATE_PC_TEST_ARRAY)
     gdb_process = gdb_instance.attach(script)
-    time.sleep(5) # Wait for GDB to attach and run the script
     try:
         # Attempt to read all current output from QEMU
         while True:
@@ -122,13 +127,15 @@ def test_pc_error_wdt(qemu_debug_instance, gdb_instance, target):
             for expected_output in expected_outputs:
                 if expected_output in line and expected_output not in found_outputs:
                     found_outputs.append(expected_output)
-                    # If all expected outputs have been found, we can break the loop
-                    if len(found_outputs) == len(expected_outputs):
-                        break
+            # If all expected outputs have been found, we can break the loop
+            if len(found_outputs) == len(expected_outputs):
+                break
     except queue.Empty:
         print("No more output from QEMU.")
 
     gdb.stop(gdb_process)
     # Assert that each expected output was found in the output_lines
     for expected_output in expected_outputs:
-        assert expected_output in found_outputs, f"Expected output '{expected_output}' not found in QEMU output"
+        assert expected_output in found_outputs, (
+            f"Expected output '{expected_output}' not found in QEMU output"
+        )

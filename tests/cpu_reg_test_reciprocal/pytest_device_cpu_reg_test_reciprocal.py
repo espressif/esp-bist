@@ -7,8 +7,6 @@ always fires during Core 0's walk. Core 1 injection therefore skips the first
 hit and acts on the second one.
 """
 
-import time
-
 import pytest
 
 from tests.idf_targets import pytestmark  # noqa: F401
@@ -190,7 +188,6 @@ def cpu_reg_error_test_device(
         reg=openocd_reg_name,
         value=reg_value,
     )
-    time.sleep(1)
 
     with openocd_dut.run():
         gdb_process = gdb_instance.attach(script)
