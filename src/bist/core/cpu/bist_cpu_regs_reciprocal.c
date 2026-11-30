@@ -16,6 +16,7 @@
 
 #include "bist_cpu_regs_reciprocal.h"
 #include "bist_conf.h"
+#include "bist_irq_lock.h"
 #include "bist_multicore.h"
 #include "esp_log.h"
 
@@ -140,6 +141,7 @@ static __attribute__((naked, noinline)) bist_esp_err_t bist_cc_cpu_regs_walk(
     volatile bist_cpu_regs_result_cc_t *out __attribute__((unused)))
 {
     ASM(" addi sp, sp, -16");
+    BIST_NAKED_IRQ_LOCK(t0, 8);
 
     BIST_CC_TEST_GPR_NOT_STACKED(t0, 5, a0, t1, bist_cc_early_error);
     BIST_CC_TEST_GPR_NOT_STACKED(t1, 6, a0, t0, bist_cc_early_error);
@@ -219,6 +221,7 @@ static __attribute__((naked, noinline)) bist_esp_err_t bist_cc_cpu_regs_walk(
     BIST_CC_TEST_FPR_NOT_STACKED(fa7, 17, ft0, t0, bist_cc_error);
 #endif
 
+    BIST_NAKED_IRQ_UNLOCK(t0, 8);
     ASM(" li a0, 0");
     ASM(" lw ra, 0(sp)");
     ASM(" addi sp, sp, 16");
@@ -258,12 +261,16 @@ static __attribute__((naked, noinline)) bist_esp_err_t bist_cc_cpu_regs_walk(
     BIST_CC_FPR_RESTORE_HANDLER(fs11);
 #endif
 
-    ASM("bist_cc_error: li a0, 1");
+    ASM("bist_cc_error:");
+    BIST_NAKED_IRQ_UNLOCK(t0, 8);
+    ASM(" li a0, 1");
     ASM(" lw ra, 0(sp)");
     ASM(" addi sp, sp, 16");
     ASM(" ret");
 
-    ASM("bist_cc_early_error: li a0, 1");
+    ASM("bist_cc_early_error:");
+    BIST_NAKED_IRQ_UNLOCK(t0, 8);
+    ASM(" li a0, 1");
     ASM(" addi sp, sp, 16");
     ASM(" ret");
 }

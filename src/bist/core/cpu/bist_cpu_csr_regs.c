@@ -14,6 +14,7 @@
  */
 
 #include "bist_cpu_csr_regs.h"
+#include "bist_irq_lock.h"
 
 #if defined(__has_include)
 #if __has_include("soc/soc_caps.h")
@@ -124,8 +125,9 @@ __attribute__((naked))
 bist_esp_err_t bist_cpu_csr_regs_test(void)
 {
     ASM(" addi sp, sp, -16");
+    BIST_NAKED_IRQ_LOCK(t0, 8);
     // Machine Trap Setup CSRs
-    BIST_TEST_CSR_REG_STACKED(mtvec, CSR_MTVEC_MASK, errorCSR);
+    BIST_TEST_CSR_REG_STACKED(mtvec, CSR_MTVEC_MASK, restoreMTVEC);
 
     // Machine Trap Handling CSRs
     BIST_TEST_CSR_REG_STACKED(mscratch, MASK_32BIT, errorCSR);
@@ -189,11 +191,16 @@ bist_esp_err_t bist_cpu_csr_regs_test(void)
     BIST_TEST_CSR_REG_STACKED(fcsr, CSR_FCSR_MASK, errorCSR);
 #endif
 
+    BIST_NAKED_IRQ_UNLOCK(t0, 8);
     ASM(" li a0, 0x0");
     ASM(" addi	sp,sp,16");
     ASM(" ret");
 
-    ASM(" errorCSR: li a0, 0x2");
+    ASM(" restoreMTVEC: lw t2, 4(sp)");
+    ASM(" csrw mtvec, t2");
+    ASM(" errorCSR:");
+    BIST_NAKED_IRQ_UNLOCK(t0, 8);
+    ASM(" li a0, 0x2");
     ASM(" addi	sp,sp,16");
     ASM(" ret");
 }

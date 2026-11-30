@@ -15,6 +15,7 @@
 
 #include <stdbool.h>
 #include "bist_ram.h"
+#include "bist_irq_lock.h"
 
 #if defined(CONFIG_ESP_BIST_MEMORY_RAM_TEST) || \
     (defined(CONFIG_ESP_BIST_HD_AUDIT_RAM) && !defined(IS_ULP_COCPU))
@@ -78,6 +79,7 @@ static bist_esp_err_t run_on_safe_stack(bist_esp_err_t (*fn)(void))
 {
     bist_esp_err_t result;
     uint8_t *safe_sp = ram_test_stack + MARCH_STACK_SIZE;
+    uint32_t irq_key = bist_irq_lock();
 
     __asm__ volatile(
         "mv   t0, sp\n"
@@ -95,6 +97,8 @@ static bist_esp_err_t run_on_safe_stack(bist_esp_err_t (*fn)(void))
         : "t0", "a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7",
         "t1", "t2", "t3", "t4", "t5", "t6", "ra", "memory"
     );
+
+    bist_irq_unlock(irq_key);
 
     return result;
 }

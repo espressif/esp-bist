@@ -15,6 +15,7 @@
  */
 
 #include "bist_cpu_csr_regs_reciprocal.h"
+#include "bist_irq_lock.h"
 #include "bist_multicore.h"
 #include "esp_log.h"
 
@@ -86,6 +87,7 @@ static __attribute__((naked, noinline)) bist_esp_err_t bist_cc_cpu_csr_regs_walk
 {
     ASM(" mv a4, a0");
     ASM(" addi sp, sp, -16");
+    BIST_NAKED_IRQ_LOCK(t0, 8);
 
     BIST_CC_TEST_CSR(mtvec, mtvec, 0, CSR_MTVEC_MASK);
     BIST_CC_TEST_CSR(mscratch, mscratch, 1, CSR_MASK_32BIT);
@@ -132,11 +134,14 @@ static __attribute__((naked, noinline)) bist_esp_err_t bist_cc_cpu_csr_regs_walk
     BIST_CC_TEST_CSR(frm, frm, 38, CSR_FRM_MASK);
     BIST_CC_TEST_CSR(fcsr, fcsr, 39, CSR_FCSR_MASK);
 
+    BIST_NAKED_IRQ_UNLOCK(t0, 8);
     ASM(" li a0, 0");
     ASM(" addi sp, sp, 16");
     ASM(" ret");
 
-    ASM("bist_cc_csr_error: li a0, 2");
+    ASM("bist_cc_csr_error:");
+    BIST_NAKED_IRQ_UNLOCK(t0, 8);
+    ASM(" li a0, 2");
     ASM(" addi sp, sp, 16");
     ASM(" ret");
 }
