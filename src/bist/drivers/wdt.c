@@ -26,6 +26,10 @@
 #include "hal/timg_ll.h"
 #include "esp_private/periph_ctrl.h"
 #include "soc/system_intr.h"
+#if CONFIG_ESP_BIST_WDT_LOG_FEED_INTERVAL
+#include "bist_metrics.h"
+#include "esp_private/esp_clk.h"
+#endif
 
 #define MWDT_DEFAULT_TICKS_PER_US       500
 #define MWDT_TIMER_GROUP                0
@@ -47,9 +51,84 @@ static struct wdt_context wdt_ctx = {0};
 
 static esp_timer_handle_t periodic_timer;
 
+#if CONFIG_ESP_BIST_WDT_LOG_FEED_INTERVAL
+struct wdt_feed_log {
+    bist_metrics_t metrics;
+    uint32_t cpu_mhz;
+    uint32_t min_cycles;
+    uint32_t max_cycles;
+    uint32_t count;
+    uint32_t all_min_cycles;
+    uint32_t all_max_cycles;
+};
+
+static struct wdt_feed_log feed_log;
+
+FORCE_INLINE_ATTR uint32_t feed_log_cycles_to_us(uint32_t cycles)
+{
+    return cycles / feed_log.cpu_mhz;
+}
+
+FORCE_INLINE_ATTR uint32_t feed_log_elapsed_cycles(void)
+{
+    BIST_METRICS_END(feed_log.metrics);
+    return feed_log.metrics.end_value - feed_log.metrics.start_value;
+}
+
+static void feed_log_reset(void)
+{
+    feed_log.min_cycles = UINT32_MAX;
+    feed_log.max_cycles = 0;
+    feed_log.count = 0;
+}
+
+static void feed_log_start(void)
+{
+    feed_log.cpu_mhz = (uint32_t)(esp_clk_cpu_freq() / 1000000);
+    feed_log_reset();
+    feed_log.all_min_cycles = UINT32_MAX;
+    feed_log.all_max_cycles = 0;
+    BIST_METRICS_INIT(BIST_METRICS_MODE_CYCLE);
+    BIST_METRICS_BEGIN(feed_log.metrics);
+}
+
+static void feed_log_record(uint32_t cycles)
+{
+    if (cycles < feed_log.min_cycles) {
+        feed_log.min_cycles = cycles;
+    }
+    if (cycles > feed_log.max_cycles) {
+        feed_log.max_cycles = cycles;
+    }
+    if (cycles < feed_log.all_min_cycles) {
+        feed_log.all_min_cycles = cycles;
+    }
+    if (cycles > feed_log.all_max_cycles) {
+        feed_log.all_max_cycles = cycles;
+    }
+    feed_log.count++;
+
+    if (feed_log.count >= CONFIG_ESP_BIST_WDT_LOG_FEED_INTERVAL_PERIOD) {
+        ESP_LOGI(TAG, "WDT feed interval: min=%u us (%u cyc) max=%u us (%u cyc)",
+                 feed_log_cycles_to_us(feed_log.min_cycles), feed_log.min_cycles,
+                 feed_log_cycles_to_us(feed_log.max_cycles), feed_log.max_cycles);
+        ESP_LOGI(TAG, "WDT feed interval all-time: min=%u us (%u cyc) max=%u us (%u cyc)",
+                 feed_log_cycles_to_us(feed_log.all_min_cycles), feed_log.all_min_cycles,
+                 feed_log_cycles_to_us(feed_log.all_max_cycles), feed_log.all_max_cycles);
+        feed_log_reset();
+    }
+}
+#endif /* CONFIG_ESP_BIST_WDT_LOG_FEED_INTERVAL */
+
 void IRAM_ATTR mwdt_default_callback(void *args)
 {
+#if CONFIG_ESP_BIST_WDT_LOG_FEED_INTERVAL
+    uint32_t elapsed = feed_log_elapsed_cycles();
+    ESP_LOGE(TAG, "WDT timeout: %u us (%u cyc) since last feed (configured %u us)",
+             feed_log_cycles_to_us(elapsed), elapsed, wdt_ctx.overflow_timeout);
+#else
     ESP_LOGE(TAG, "WDT timeout");
+#endif
     wdt_hal_write_protect_disable(&wdt_ctx.wdt_hal_ctx);
     mwdt_ll_clear_intr_status(wdt_ctx.wdt_hal_ctx.mwdt_dev);
     wdt_hal_write_protect_enable(&wdt_ctx.wdt_hal_ctx);
@@ -115,18 +194,32 @@ int wdt_init(uint32_t timeout_us)
     wdt_hal_enable(&wdt_ctx.wdt_hal_ctx);
     wdt_hal_write_protect_enable(&wdt_ctx.wdt_hal_ctx);
 
+#if CONFIG_ESP_BIST_WDT_LOG_FEED_INTERVAL
+    feed_log_start();
+#endif
+
     return 0;
 }
 
 void wdt_feed(void)
 {
+#if CONFIG_ESP_BIST_WDT_LOG_FEED_INTERVAL
+    uint32_t elapsed = feed_log_elapsed_cycles();
+#endif
+
     if (wdt_ctx.stop_feed) {
         return;
     }
 
     if (wdt_ctx.is_windowed && !wdt_ctx.window_open_flag) {
+#if CONFIG_ESP_BIST_WDT_LOG_FEED_INTERVAL
+        ESP_LOGE(TAG, "WDT underflow detected: feeding is not allowed "
+                 "(min required = %u us, measured = %u us (%u cyc))",
+                 wdt_ctx.underflow_timeout, feed_log_cycles_to_us(elapsed), elapsed);
+#else
         ESP_LOGE(TAG, "WDT underflow detected: feeding is not allowed (min required = %u us)",
                  wdt_ctx.underflow_timeout);
+#endif
         wdt_ctx.stop_feed = true;
         return;
     }
@@ -134,6 +227,13 @@ void wdt_feed(void)
     wdt_hal_write_protect_disable(&wdt_ctx.wdt_hal_ctx);
     wdt_hal_feed(&wdt_ctx.wdt_hal_ctx);
     wdt_hal_write_protect_enable(&wdt_ctx.wdt_hal_ctx);
+
+#if CONFIG_ESP_BIST_WDT_LOG_FEED_INTERVAL
+    feed_log_record(elapsed);
+    wdt_hal_write_protect_disable(&wdt_ctx.wdt_hal_ctx);
+    wdt_hal_feed(&wdt_ctx.wdt_hal_ctx);
+    wdt_hal_write_protect_enable(&wdt_ctx.wdt_hal_ctx);
+#endif
 
     if (wdt_ctx.is_windowed) {
         wdt_ctx.window_open_flag = false;
@@ -144,6 +244,10 @@ void wdt_feed(void)
             ESP_LOGE(TAG, "Failed to start windowed timer: %d", ret);
         }
     }
+
+#if CONFIG_ESP_BIST_WDT_LOG_FEED_INTERVAL
+    BIST_METRICS_BEGIN(feed_log.metrics);
+#endif
 }
 
 void wdt_register_callback(void (*callback)(void *), void *arg)

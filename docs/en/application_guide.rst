@@ -292,6 +292,37 @@ Watchdog Initialization
 
 **Error Handling**: ``wdt_init_windowed()`` returns ``0`` on success or ``-1`` on failure. A ``-1`` return leaves no poisoned state (``is_windowed`` remains false, any partially created timer is deleted), so the call may be retried or the application can fall back to non-windowed mode.
 
+.. _choosing-watchdog-values:
+
+Choosing the Watchdog Values
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The right values depend on the application's main loop, so measure the loop on the target and choose the values from the measurement. The library measures and prints; the decision, including the safety margin, stays with the application developer.
+
+**Configuration** (standalone builds):
+
+- ``CONFIG_ESP_BIST_METRICS=y``
+- ``CONFIG_ESP_BIST_WDT_LOG_FEED_INTERVAL=y``: measure the time between consecutive ``wdt_feed()`` calls with the BIST metrics API (CPU cycle counter)
+- ``CONFIG_ESP_BIST_WDT_LOG_FEED_INTERVAL_PERIOD``: number of feeds per printed summary (default: 1000)
+
+**Output**: every ``CONFIG_ESP_BIST_WDT_LOG_FEED_INTERVAL_PERIOD`` feeds, the driver prints two lines:
+
+- ``WDT feed interval``: the shortest and longest interval in the current period (since the previous summary).
+- ``WDT feed interval all-time``: the shortest and longest interval since ``wdt_init()``. These are the values to compare against the underflow window (``min``) and the overflow timeout (``max``).
+
+.. code-block:: text
+
+    I (1234) WDT: WDT feed interval: min=412 us (65920 cyc) max=1873 us (299680 cyc)
+    I (1234) WDT: WDT feed interval all-time: min=398 us (63680 cyc) max=2210 us (353600 cyc)
+
+The first interval runs from ``wdt_init()`` to the first feed. The summary is printed before the hardware feed, and the measurement and the underflow window restart after it, so the logging time is not part of any measured interval or of the underflow check.
+
+**Procedure**:
+
+1. Enable the options above. For the calibration run, use a generous ``CONFIG_ESP_BIST_WDT_TIMEOUT_US`` and a small ``CONFIG_ESP_BIST_WDT_WINDOWED_UNDERFLOW_TIMEOUT_US``.
+2. Run the application through all main loop paths (for example, button pressed and released). The maximum only covers paths that actually ran.
+3. Read the last ``all-time`` line. Set ``CONFIG_ESP_BIST_WDT_TIMEOUT_US`` above its ``max`` and ``CONFIG_ESP_BIST_WDT_WINDOWED_UNDERFLOW_TIMEOUT_US`` below its ``min``, each with the margin your application requires.
+
 Main Loop
 ^^^^^^^^^
 

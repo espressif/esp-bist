@@ -486,6 +486,23 @@ config ESP_BIST_METRICS
       Enable the collection of performance metrics during BIST operations, such as
       execution time, CPU cycles, and instruction counts.
 
+config ESP_BIST_WDT_LOG_FEED_INTERVAL
+    bool "Log the time between WDT feeds"
+    depends on ESP_BIST_METRICS
+    default n
+    help
+      Measure the CPU cycles between consecutive wdt_feed() calls with the
+      BIST metrics API to choose ESP_BIST_WDT_TIMEOUT_US
+      and ESP_BIST_WDT_WINDOWED_UNDERFLOW_TIMEOUT_US.
+
+config ESP_BIST_WDT_LOG_FEED_INTERVAL_PERIOD
+    int "Feeds per interval summary"
+    depends on ESP_BIST_WDT_LOG_FEED_INTERVAL
+    range 1 1000000
+    default 1000
+    help
+      Number of wdt_feed() calls covered by one printed min/max summary.
+
 menu "Host Diagnostics"
     depends on IDF_ESP_BIST_COMPONENT || ZEPHYR_ESP_BIST_MODULE
 
