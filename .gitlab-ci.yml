@@ -56,6 +56,8 @@ spec:
 ---
 
 workflow:
+  auto_cancel:
+    on_new_commit: interruptible
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
@@ -188,6 +190,7 @@ stages:
 
 default:
   image: $CI_DOCKER_REGISTRY/espressif/esp-bist/build-env-3
+  interruptible: true
   before_script:
     - . $IDF_PATH/export.sh
     - mkdir -p $MCUBOOT_PATH/boot/espressif/build
