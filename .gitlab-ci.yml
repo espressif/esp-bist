@@ -48,6 +48,11 @@ spec:
       type: boolean
       default: false
       description: "Build and deploy the documentation from cached test reports"
+    socs:
+      type: string
+      default: "all"
+      regex: ^(all|(esp32c3|esp32c5|esp32c61|esp32c6|esp32h2|esp32h4|esp32p4)([|](esp32c3|esp32c5|esp32c61|esp32c6|esp32h2|esp32h4|esp32p4))*)$
+      description: "SoCs to build and test, separated by | (e.g. esp32c3|esp32p4), or all"
     test_apps:
       type: string
       default: "all"
@@ -71,6 +76,7 @@ workflow:
 variables:
   USE_MIRROR: $[[ inputs.use_mirror ]]
   REUSE_TEST_RESULTS: $[[ inputs.reuse_test_results ]]
+  SOCS: $[[ inputs.socs ]]
   DOCS_REPORTS_CACHE_KEY: esp-bist-docs-reports
   QEMU_CACHE_KEY: ${CI_COMMIT_REF_SLUG}-qemu-remote-riscv32
   QEMU_CACHE_KEY_SHARED: ${CI_DEFAULT_BRANCH}-qemu-remote-riscv32
@@ -127,6 +133,22 @@ stages:
 
 .reciprocal_suite_parts: &reciprocal_suite_parts
   - "reciprocal_suite"
+
+.skip_unselected_soc_target: &skip_unselected_soc_target
+  if: '"$[[ inputs.socs ]]" != "all" && $SOC_TARGET !~ /^($[[ inputs.socs ]])$/'
+  when: never
+
+.skip_unselected_soc_tag: &skip_unselected_soc_tag
+  if: '"$[[ inputs.socs ]]" != "all" && $SOC_TAG !~ /^($[[ inputs.socs ]])$/'
+  when: never
+
+.skip_unselected_idf_target: &skip_unselected_idf_target
+  if: '"$[[ inputs.socs ]]" != "all" && $IDF_TARGET !~ /^($[[ inputs.socs ]])$/'
+  when: never
+
+.skip_unselected_docs_cache: &skip_unselected_docs_cache
+  if: '"$[[ inputs.socs ]]" != "all"'
+  when: never
 
 .resolve_test_apps: &resolve_test_apps |
   _full="${TEST_APPS}"
@@ -486,6 +508,7 @@ build_tests:
   rules:
     - if: '"$[[ inputs.run_build_docs ]]" == "true"'
       when: never
+    - *skip_unselected_soc_target
     - if: '"$[[ inputs.run_device_test ]]" == "true"'
     - if: '"$[[ inputs.run_qemu_upstream_test ]]" == "true"'
     - if: '"$[[ inputs.run_qemu_remote_test ]]" == "true"'
@@ -503,8 +526,6 @@ build_samples:
     - cmake -DSOC_TARGET=$SOC_TARGET -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -B build -GNinja
     - ninja -C build
     - mv build "${TEST_APP_NAME}_${SOC_TARGET}"
-  rules:
-    - when: always
   tags: [build]
   artifacts:
     paths:
@@ -514,6 +535,7 @@ build_samples:
   rules:
     - if: '"$[[ inputs.run_build_docs ]]" == "true"'
       when: never
+    - *skip_unselected_soc_target
     - if: '"$[[ inputs.run_build_standalone ]]" == "true"'
 
 # One twister pass covers both roots: the Zephyr sample (happy path) and the
@@ -526,6 +548,7 @@ build_zephyr_twister:
   rules:
     - if: '"$[[ inputs.run_build_docs ]]" == "true"'
       when: never
+    - *skip_unselected_soc_tag
     - if: '"$[[ inputs.run_zephyr_test ]]" == "true"'
   parallel: *zephyr_boards_matrix
   variables:
@@ -589,6 +612,7 @@ build_zephyr_twister:
   rules:
     - if: '"$[[ inputs.run_build_docs ]]" == "true"'
       when: never
+    - *skip_unselected_idf_target
     - if: '"$[[ inputs.run_idf_test ]]" == "true"'
   artifacts:
     when: always
@@ -614,6 +638,7 @@ build_idf_samples:
   rules:
     - if: '"$[[ inputs.run_build_docs ]]" == "true"'
       when: never
+    - *skip_unselected_idf_target
     - if: '"$[[ inputs.run_idf_test ]]" == "true"'
   tags: [$IDF_TARGET]
   artifacts:
@@ -662,6 +687,7 @@ test_idf_device:
   rules:
     - if: '"$[[ inputs.run_build_docs ]]" == "true"'
       when: never
+    - *skip_unselected_soc_target
     - if: '"$[[ inputs.run_qemu_upstream_test ]]" == "true"'
   tags: [build]
   artifacts:
@@ -708,6 +734,7 @@ test_idf_device:
   rules:
     - if: '"$[[ inputs.run_build_docs ]]" == "true"'
       when: never
+    - *skip_unselected_soc_target
     - if: '"$[[ inputs.run_qemu_remote_test ]]" != "true"'
       when: never
     - when: always
@@ -807,6 +834,7 @@ test_qemu_remote:
   rules:
     - if: '"$[[ inputs.run_build_docs ]]" == "true"'
       when: never
+    - *skip_unselected_soc_target
     - if: '"$[[ inputs.run_device_test ]]" == "true"'
   tags: [$SOC_TARGET, "arm"]
   needs:
@@ -866,6 +894,7 @@ test_device:
   rules:
     - if: '"$[[ inputs.run_build_docs ]]" == "true"'
       when: never
+    - *skip_unselected_soc_target
     - if: '"$[[ inputs.run_build_standalone ]]" == "true"'
   tags: [arm, $SOC_TARGET]
   needs:
@@ -912,6 +941,7 @@ test_samples:
   rules:
     - if: '"$[[ inputs.run_build_docs ]]" == "true"'
       when: never
+    - *skip_unselected_soc_target
     - if: '"$[[ inputs.run_device_test ]]" == "true"'
   tags: [$SOC_TARGET]
   needs:
@@ -999,6 +1029,7 @@ cache_docs_reports:
   rules:
     - if: '"$[[ inputs.run_build_docs ]]" == "true"'
       when: never
+    - *skip_unselected_docs_cache
     - if: '"$[[ inputs.run_device_test ]]" == "true" &&
            "$[[ inputs.run_qemu_upstream_test ]]" == "true" &&
            "$[[ inputs.run_qemu_remote_test ]]" == "true"'
@@ -1030,6 +1061,7 @@ cache_docs_reports:
   rules:
     - if: '"$[[ inputs.run_build_docs ]]" == "true"'
       when: never
+    - *skip_unselected_soc_tag
     - if: '"$[[ inputs.run_zephyr_test ]]" == "true"'
   tags: [$SOC_TAG]
   needs:
