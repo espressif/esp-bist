@@ -1018,19 +1018,19 @@
   },
   {
     "function_name": "lp_wdt_init",
-    "body": "void lp_wdt_init(uint32_t timeout_us)\n{\n    uint32_t timeout_ticks = (uint32_t)((uint64_t)timeout_us * LP_SLOW_CLK_FREQ_HZ / 1000000);\n\n    lpwdt_ll_write_protect_disable(&LP_WDT);\n    lpwdt_ll_disable(&LP_WDT);\n\n    lpwdt_ll_config_stage(&LP_WDT, WDT_STAGE0, timeout_ticks, WDT_STAGE_ACTION_RESET_RTC);\n    lpwdt_ll_disable_stage(&LP_WDT, WDT_STAGE1);\n    lpwdt_ll_disable_stage(&LP_WDT, WDT_STAGE2);\n    lpwdt_ll_disable_stage(&LP_WDT, WDT_STAGE3);\n\n    lpwdt_ll_set_flashboot_en(&LP_WDT, false);\n    lpwdt_ll_set_pause_in_sleep_en(&LP_WDT, false);\n\n    lpwdt_ll_enable(&LP_WDT);\n    lpwdt_ll_feed(&LP_WDT);\n    lpwdt_ll_write_protect_enable(&LP_WDT);\n}",
+    "body": "void lp_wdt_init(uint32_t timeout_us)\n{\n    uint32_t timeout_ticks = (uint32_t)((uint64_t)timeout_us * LP_SLOW_CLK_FREQ_HZ / 1000000);\n\n    lpwdt_ll_write_protect_disable(&LP_WDT);\n    lpwdt_ll_disable(&LP_WDT);\n\n    lpwdt_ll_config_stage(&LP_WDT, WDT_STAGE0, timeout_ticks, WDT_STAGE_ACTION_RESET_RTC);\n    lpwdt_ll_disable_stage(&LP_WDT, WDT_STAGE1);\n    lpwdt_ll_disable_stage(&LP_WDT, WDT_STAGE2);\n    lpwdt_ll_disable_stage(&LP_WDT, WDT_STAGE3);\n\n    lpwdt_ll_set_flashboot_en(&LP_WDT, false);\n    lpwdt_ll_set_pause_in_sleep_en(&LP_WDT, false);\n\n    lpwdt_ll_enable(&LP_WDT);\n    lpwdt_ll_feed(&LP_WDT);\n    lpwdt_ll_write_protect_enable(&LP_WDT);\n\n#if CONFIG_ESP_BIST_WDT_LOG_FEED_INTERVAL\n    feed_log.min_cycles = UINT32_MAX;\n    feed_log.max_cycles = 0;\n    feed_log.count = 0;\n    feed_log.all_min_cycles = UINT32_MAX;\n    feed_log.all_max_cycles = 0;\n    BIST_METRICS_INIT(BIST_METRICS_MODE_CYCLE);\n    BIST_METRICS_BEGIN(feed_log.metrics);\n#endif\n}",
     "file": "src/bist/drivers/lp_wdt.c",
-    "line_start": 43,
-    "line_end": 61,
+    "line_start": 68,
+    "line_end": 96,
     "module": "drivers",
     "content_type": "source"
   },
   {
     "function_name": "lp_wdt_feed",
-    "body": "void lp_wdt_feed(void)\n{\n    lpwdt_ll_write_protect_disable(&LP_WDT);\n    lpwdt_ll_feed(&LP_WDT);\n    lpwdt_ll_write_protect_enable(&LP_WDT);\n}",
+    "body": "void lp_wdt_feed(void)\n{\n#if CONFIG_ESP_BIST_WDT_LOG_FEED_INTERVAL\n    uint32_t cycles;\n\n    BIST_METRICS_END(feed_log.metrics);\n    cycles = feed_log.metrics.end_value - feed_log.metrics.start_value;\n    if (cycles < feed_log.min_cycles) {\n        feed_log.min_cycles = cycles;\n    }\n    if (cycles > feed_log.max_cycles) {\n        feed_log.max_cycles = cycles;\n    }\n    if (cycles < feed_log.all_min_cycles) {\n        feed_log.all_min_cycles = cycles;\n    }\n    if (cycles > feed_log.all_max_cycles) {\n        feed_log.all_max_cycles = cycles;\n    }\n    feed_log.count++;\n#endif\n\n    lpwdt_ll_write_protect_disable(&LP_WDT);\n    lpwdt_ll_feed(&LP_WDT);\n    lpwdt_ll_write_protect_enable(&LP_WDT);\n\n#if CONFIG_ESP_BIST_WDT_LOG_FEED_INTERVAL\n    if (feed_log.count >= CONFIG_ESP_BIST_WDT_LOG_FEED_INTERVAL_PERIOD) {\n        ESP_LOGI(TAG, \"WDT feed interval: min=%u us (%u cyc) max=%u us (%u cyc)\",\n                 FEED_LOG_CYCLES_TO_US(feed_log.min_cycles), feed_log.min_cycles,\n                 FEED_LOG_CYCLES_TO_US(feed_log.max_cycles), feed_log.max_cycles);\n        ESP_LOGI(TAG, \"WDT feed interval all-time: min=%u us (%u cyc) max=%u us (%u cyc)\",\n                 FEED_LOG_CYCLES_TO_US(feed_log.all_min_cycles), feed_log.all_min_cycles,\n                 FEED_LOG_CYCLES_TO_US(feed_log.all_max_cycles), feed_log.all_max_cycles);\n        feed_log.min_cycles = UINT32_MAX;\n        feed_log.max_cycles = 0;\n        feed_log.count = 0;\n\n        lpwdt_ll_write_protect_disable(&LP_WDT);\n        lpwdt_ll_feed(&LP_WDT);\n        lpwdt_ll_write_protect_enable(&LP_WDT);\n    }\n    BIST_METRICS_BEGIN(feed_log.metrics);\n#endif\n}",
     "file": "src/bist/drivers/lp_wdt.c",
-    "line_start": 63,
-    "line_end": 68,
+    "line_start": 98,
+    "line_end": 142,
     "module": "drivers",
     "content_type": "source"
   },
@@ -1038,8 +1038,8 @@
     "function_name": "lp_wdt_disable",
     "body": "void lp_wdt_disable(void)\n{\n    lpwdt_ll_write_protect_disable(&LP_WDT);\n    lpwdt_ll_disable(&LP_WDT);\n    lpwdt_ll_write_protect_enable(&LP_WDT);\n}",
     "file": "src/bist/drivers/lp_wdt.c",
-    "line_start": 70,
-    "line_end": 75,
+    "line_start": 144,
+    "line_end": 149,
     "module": "drivers",
     "content_type": "source"
   },

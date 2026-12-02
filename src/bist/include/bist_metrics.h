@@ -28,6 +28,9 @@
  *
  * ESP32-C5/C61/P4/H4 do not have those CSRs (0x7e1 is mexstatus). Those
  * targets snapshot the standard ``cycle`` / ``instret`` counters instead.
+ *
+ * The LP core (``IS_ULP_COCPU``) has neither the PC CSRs nor the user-mode
+ * ``cycle`` / ``instret`` aliases. It snapshots ``mcycle`` / ``minstret``.
  */
 
 #pragma once
@@ -42,6 +45,18 @@
 #define CSR_PCER 0x7e0 /**< Performance Counter Event Register */
 #define CSR_PCMR 0x7e1 /**< Performance Counter Mode Register */
 #define CSR_PCCR 0x7e2 /**< Performance Counter Count Register */
+
+/** @cond */
+#if defined(IS_ULP_COCPU)
+#define BIST_METRICS_HAS_CSR_PC   0
+#define BIST_METRICS_CSR_CYCLE    mcycle
+#define BIST_METRICS_CSR_INSTRET  minstret
+#else
+#define BIST_METRICS_HAS_CSR_PC   SOC_CPU_HAS_CSR_PC
+#define BIST_METRICS_CSR_CYCLE    cycle
+#define BIST_METRICS_CSR_INSTRET  instret
+#endif
+/** @endcond */
 
 /**
  * @brief Performance counter event modes
@@ -89,7 +104,7 @@ typedef struct {
  * BIST_METRICS_INIT(BIST_METRICS_MODE_CYCLE);
  * @endcode
  */
-#if !SOC_CPU_HAS_CSR_PC
+#if !BIST_METRICS_HAS_CSR_PC
 /** @cond */
 static uint32_t s_bist_metrics_mode;
 /** @endcond */
@@ -123,14 +138,14 @@ static uint32_t s_bist_metrics_mode;
  * BIST_METRICS_END(my_metrics);
  * @endcode
  */
-#if !SOC_CPU_HAS_CSR_PC
+#if !BIST_METRICS_HAS_CSR_PC
 #define BIST_METRICS_BEGIN(metrics_)                                           \
     do {                                                                      \
         (metrics_).valid = false;                                           \
         if (s_bist_metrics_mode == (uint32_t)BIST_METRICS_MODE_INST) {         \
-            (metrics_).start_value = (uint32_t)RV_READ_CSR(instret);       \
+            (metrics_).start_value = (uint32_t)RV_READ_CSR(BIST_METRICS_CSR_INSTRET);       \
         } else if (s_bist_metrics_mode == (uint32_t)BIST_METRICS_MODE_CYCLE) {\
-            (metrics_).start_value = (uint32_t)RV_READ_CSR(cycle);          \
+            (metrics_).start_value = (uint32_t)RV_READ_CSR(BIST_METRICS_CSR_CYCLE);          \
         }                                                                     \
     } while (0)
 #else
@@ -149,14 +164,14 @@ static uint32_t s_bist_metrics_mode;
  *
  * @param metrics_ bist_metrics_t structure (must have called BIST_METRICS_BEGIN)
  */
-#if !SOC_CPU_HAS_CSR_PC
+#if !BIST_METRICS_HAS_CSR_PC
 #define BIST_METRICS_END(metrics_)                                              \
     do {                                                                     \
         if (s_bist_metrics_mode == (uint32_t)BIST_METRICS_MODE_INST) {        \
-            (metrics_).end_value = (uint32_t)RV_READ_CSR(instret);        \
+            (metrics_).end_value = (uint32_t)RV_READ_CSR(BIST_METRICS_CSR_INSTRET);        \
             (metrics_).valid = true;                                       \
         } else if (s_bist_metrics_mode == (uint32_t)BIST_METRICS_MODE_CYCLE) {\
-            (metrics_).end_value = (uint32_t)RV_READ_CSR(cycle);           \
+            (metrics_).end_value = (uint32_t)RV_READ_CSR(BIST_METRICS_CSR_CYCLE);           \
             (metrics_).valid = true;                                       \
         }                                                                    \
     } while (0)
@@ -184,7 +199,7 @@ static uint32_t s_bist_metrics_mode;
  * METRICS: ram_test Mode: 0 delta=12345
  * @endcode
  */
-#if !SOC_CPU_HAS_CSR_PC
+#if !BIST_METRICS_HAS_CSR_PC
 #define BIST_METRICS_PRINT(name_, metrics_)                                                                            \
     do {                                                                                                               \
         if ((metrics_).valid) {                                                                                        \

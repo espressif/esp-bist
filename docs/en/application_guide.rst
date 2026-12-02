@@ -323,6 +323,8 @@ The first interval runs from ``wdt_init()`` to the first feed. The summary is pr
 2. Run the application through all main loop paths (for example, button pressed and released). The maximum only covers paths that actually ran.
 3. Read the last ``all-time`` line. Set ``CONFIG_ESP_BIST_WDT_TIMEOUT_US`` above its ``max`` and ``CONFIG_ESP_BIST_WDT_WINDOWED_UNDERFLOW_TIMEOUT_US`` below its ``min``, each with the margin your application requires.
 
+**LP core** (ESP-IDF ULP and Zephyr integrations): the same option measures the time between ``lp_wdt_feed()`` calls with the LP core ``mcycle`` counter and prints the same two lines.
+
 Main Loop
 ^^^^^^^^^
 
