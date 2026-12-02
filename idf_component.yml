@@ -26,7 +26,6 @@ files:
     - "cmake/**/*"
     - "components/**/*"
     - "docs/**/*"
-    - "mcp-server/**/*"
     - "samples/**/*"
     - "tests/**/*"
     - "scripts/**/*"

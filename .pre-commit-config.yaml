@@ -1,6 +1,5 @@
 # See https://pre-commit.com for more information
 # See https://pre-commit.com/hooks.html for more hooks
-exclude: '^mcp-server/data/'
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
@@ -60,8 +59,7 @@ repos:
         exclude: |
           (?x)^(
             .+\.(map|bin|svd)|
-            scripts/misra_rules\.txt|
-            mcp-server/data/.+
+            scripts/misra_rules\.txt
           )$
         args: ['-w', '--ignore-words', '.codespell-ignore']
 
@@ -70,11 +68,3 @@ repos:
     hooks:
       - id: conventional-precommit-linter
         stages: [commit-msg]
-
-  - repo: local
-    hooks:
-      - id: mcp-server-refresh
-        name: Refresh MCP server data
-        entry: scripts/mcp_server_refresh.sh
-        language: script
-        pass_filenames: false

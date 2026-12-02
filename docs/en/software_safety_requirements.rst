@@ -94,7 +94,7 @@ Non-Safety-Relevant (NSR) Units
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 - **Validation test apps** (``tests/``): Standalone test binaries for QEMU and hardware validation.
-- **Tooling and scripts** (``scripts/``, ``mcp-server/``): Build helpers, test runners, metrics collectors, and developer utilities.
+- **Tooling and scripts** (``scripts/``): Build helpers, test runners, metrics collectors, and developer utilities.
 
 NSR units run strictly off-target or in isolated test binaries and are never linked into production firmware, guaranteeing non-interference with SR execution.
 
