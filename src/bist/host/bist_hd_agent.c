@@ -123,6 +123,14 @@ int bist_hd_agent_start(void)
 
     bist_hd_transport_flush();
 
+#ifdef CONFIG_ESP_BIST_HD_LOCK_LP_MEM_PMP
+    /* Lock LP protection before sending AGENT_READY; withhold handshake on failure. */
+    if (bist_hd_platform_lock_lp_protection() != 0) {
+        ESP_LOGE(TAG, "LP protection lockdown failed");
+        return -1;
+    }
+#endif
+
     ready.type = BIST_HD_MSG_AGENT_READY;
     if (bist_hd_transport_send(&ready, 10000) != 0) {
         return -1;
@@ -131,13 +139,6 @@ int bist_hd_agent_start(void)
     if (bist_hd_platform_start_worker(agent_worker, NULL) != 0) {
         return -1;
     }
-
-#ifdef CONFIG_ESP_BIST_HD_LOCK_LP_MEM_PMP
-    /* Applied after AGENT_READY to permit early application LP_WDT setup. */
-    if (bist_hd_platform_lock_lp_protection() != 0) {
-        ESP_LOGE(TAG, "LP protection lockdown not applied");
-    }
-#endif
 
     s_started = 1;
     return 0;

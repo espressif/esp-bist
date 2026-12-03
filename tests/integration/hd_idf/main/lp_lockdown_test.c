@@ -84,6 +84,7 @@ __asm__(
 
 static DRAM_ATTR volatile uint32_t s_ctrl_word;
 static DRAM_ATTR volatile uint32_t s_probe_word;
+static RTC_DATA_ATTR volatile uint32_t s_rtc_retained_probe = 0x13572468u;
 
 static uint32_t probe_cause(uint32_t mcause)
 {
@@ -547,6 +548,48 @@ bool bist_hd_test_verify_lp_lockdown(void)
         return false;
     }
 #endif
+
+    /*
+     * Host .rtc.data (RTC_DATA_ATTR) sits in lp_ram_seg at >= &_rtc_text_start,
+     * above the locked companion LP SRAM window, and must remain RW accessible.
+     */
+    {
+        extern uint32_t _rtc_text_start;
+
+        if ((uintptr_t)&s_rtc_retained_probe < (uintptr_t)&_rtc_text_start) {
+            printf("lockdown: RTC_DATA_ATTR at 0x%08lx below _rtc_text_start 0x%08lx\n",
+                   (unsigned long)(uintptr_t)&s_rtc_retained_probe,
+                   (unsigned long)(uintptr_t)&_rtc_text_start);
+            return false;
+        }
+#if SOC_APM_LP_APM0_SUPPORTED
+        apm_ll_lp_apm0_clear_ctrl_excp_status(APM_CTRL_ACCESS_PATH_M0);
+#endif
+        probe_m_mode_store((uintptr_t)&s_rtc_retained_probe, 0xCAFE1234u, &mcause, &mtval);
+        if (mcause != PROBE_NO_FAULT) {
+            printf("lockdown: RTC_DATA_ATTR store faulted at 0x%08lx (mcause=0x%lx)\n",
+                   (unsigned long)(uintptr_t)&s_rtc_retained_probe, (unsigned long)mcause);
+            return false;
+        }
+        probe_m_mode_load((uintptr_t)&s_rtc_retained_probe, &mcause, &mtval);
+        if (mcause != PROBE_NO_FAULT || s_probe_word != 0xCAFE1234u) {
+            printf("lockdown: RTC_DATA_ATTR load faulted at 0x%08lx (mcause=0x%lx val=0x%08lx)\n",
+                   (unsigned long)(uintptr_t)&s_rtc_retained_probe,
+                   (unsigned long)mcause, (unsigned long)s_probe_word);
+            return false;
+        }
+#if SOC_APM_LP_APM0_SUPPORTED
+        probe_u_mode_store((uintptr_t)&s_rtc_retained_probe, 0x55AA33CCu, &mcause);
+        if (mcause != PROBE_NO_FAULT || s_rtc_retained_probe != 0x55AA33CCu ||
+                apm_ll_lp_apm0_get_excp_type(APM_CTRL_ACCESS_PATH_M0) != 0u) {
+            printf("lockdown: RTC_DATA_ATTR REE0 store denied at 0x%08lx (mcause=0x%lx type=0x%lx)\n",
+                   (unsigned long)(uintptr_t)&s_rtc_retained_probe, (unsigned long)mcause,
+                   (unsigned long)apm_ll_lp_apm0_get_excp_type(APM_CTRL_ACCESS_PATH_M0));
+            apm_ll_lp_apm0_clear_ctrl_excp_status(APM_CTRL_ACCESS_PATH_M0);
+            return false;
+        }
+#endif
+    }
 
     return true;
 }

@@ -661,17 +661,18 @@ On the HP side, ``bist_hd_agent_start()`` performs a one-shot setup:
    pending words or frames that predate ``AGENT_READY`` must be dropped. IDF
    drains with a bounded non-blocking receive loop, and Zephyr purges its RX
    message queue.
+#. With ``CONFIG_ESP_BIST_HD_LOCK_LP_MEM_PMP`` enabled, invoke
+   ``bist_hd_platform_lock_lp_protection()``: lock PMP entries over
+   ``LP_WDT`` (ESP32-C5/P4), companion LP SRAM (ESP32-C5/P4), and ``LPPERI``
+   (ESP32-P4, replicated across HP cores via ``esp_ipc_call_blocking()``),
+   demote the HP core to REE0, and configure ``LP_APM0`` to deny companion LP
+   SRAM (ESP32-C5/C6). Executing before ``AGENT_READY`` ensures a failed
+   lockdown returns immediately without sending ``AGENT_READY`` or
+   starting the worker thread, so the companion fails closed on handshake
+   timeout.
 #. Send ``AGENT_READY`` magic word (``0xCAFECAFE``) to the companion.
 #. Start a high-priority worker thread (FreeRTOS task / Zephyr cooperative
    thread).
-#. With ``CONFIG_ESP_BIST_HD_LOCK_LP_MEM_PMP`` enabled, invoke
-   ``bist_hd_platform_lock_lp_protection()``: lock PMP entries over
-   ``LP_WDT`` (ESP32-C5/P4), ``LPPERI`` and companion LP SRAM (ESP32-P4,
-   replicated across HP cores via ``esp_ipc_call_blocking()``), demote the HP
-   core to REE0, and configure ``LP_APM0`` to deny companion LP SRAM
-   (ESP32-C5/C6). This step executes after ``AGENT_READY`` so the application
-   can perform early ``LP_WDT`` initialization. Failures are logged, and
-   protocol supervision proceeds.
 
 The worker thread runs an infinite receive loop:
 
@@ -888,7 +889,8 @@ access faults or bus errors. Enabled by default.
        companion LP SRAM ``[SOC_RTC_IRAM_LOW, mailbox)`` and entry 13 (NAPOT ``NONE``,
        1 KiB) over ``DR_REG_LP_WDT_BASE`` (0x600B1C00). Lower PMP index takes
        precedence, faulting M-mode companion SRAM accesses while preserving mailbox
-       access on entry 14. ``LP_APM0`` region 1 is locked ``NONE`` for REE0..REE2;
+       and host ``.rtc.*`` (``>= _rtc_text_start``) access on entry 14. ``LP_APM0``
+       region 1 is locked ``NONE`` for REE0..REE2;
        REGDMA, SDIO, and GDMA masters are locked to REE0.
    * - ESP32-C6
      - ``LP_APM0`` (HP agent)
@@ -964,8 +966,8 @@ sections before installing the dynamic kernel catch-all.
 - ``BIST_HD_LP_WDT_SIZE``: 0x400 (1 KiB) on ESP32-C5, 0x1000 (4 KiB) on ESP32-P4.
 - ``bist_lp_wdt`` is locked immediately with ``PMP_L`` to bind M-mode.
 - ``bist_lp_sram`` starts unlocked (``PMP_R | PMP_W``) for image loading;
-  ``bist_hd_zephyr_pmp_lock_lp_sram()`` strips R/W/X and sets ``PMP_L`` after
-  ``AGENT_READY``.
+  ``bist_hd_zephyr_pmp_lock_lp_sram()`` strips R/W/X and sets ``PMP_L`` before
+  sending ``AGENT_READY``.
 - ``bist_hd_platform_lock_lp_protection()`` verifies PMP CSR readback at runtime.
 - Requires ``CONFIG_RISCV_PMP=y``.
 
@@ -978,8 +980,11 @@ Execution Sequence and Failure Handling
    ``LP_WDT``.
 
 2. **Host Agent Initialization** (``bist_hd_agent_start()``):
-   Executes ``bist_hd_platform_lock_lp_protection()`` after starting worker thread.
-   Lockdown failures are logged; protocol supervision continues.
+   Executes ``bist_hd_platform_lock_lp_protection()`` before sending
+   ``AGENT_READY`` or starting the worker thread. If lockdown fails,
+   ``bist_hd_agent_start()`` logs an error and returns ``-1`` without sending
+   ``AGENT_READY``, causing the companion to enter safe state on handshake
+   timeout.
 
 .. _hd-audit-catalog:
 
@@ -1345,9 +1350,9 @@ verified.
        committed status and duration are what ``bist_hd_agent_audit_get()``
        returns
    * - ``lock_lp_protection``
-     - The hardware lockdown runs exactly once at start (after
-       ``AGENT_READY``), is not repeated by a second ``bist_hd_agent_start()``,
-       and a failure does not abort the start
+     - A failed hardware lockdown aborts ``bist_hd_agent_start()`` before
+       ``AGENT_READY`` is sent; a succeeding lockdown runs before
+       ``AGENT_READY`` and is not repeated by a second ``bist_hd_agent_start()``
 
 On-Target Fail-Closed Tests
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1355,7 +1360,7 @@ On-Target Fail-Closed Tests
 **ESP-IDF** (``tests/integration/hd_idf/``):
 
 The test application makes the host misbehave; the companion enters safe state;
-the LP WDT resets the chip. Four configurations:
+the LP WDT resets the chip. Five configurations:
 
 - ``hd_key_mismatch``: HP is built with ``BIST_HD_CHALLENGE_KEY=0x5A5A5A5A``
   (a key the LP companion does not share), so the production answer path

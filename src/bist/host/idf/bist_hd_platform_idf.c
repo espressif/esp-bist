@@ -611,12 +611,12 @@ static int pmp_lock_lp_windows(void)
     const int32_t wdt_entry = pmp_find_free(next, BIST_HD_PMP_SCAN_LAST);
 
     if (wdt_entry < 0) {
-        ESP_LOGW(TAG, "no free PMP slot for LP_WDT");
-    } else {
-        pmp_lock_denied((uint32_t)wdt_entry, DR_REG_LP_WDT_BASE, BIST_HD_PMP_LP_WDT_SIZE);
-        next = ((uint32_t)wdt_entry > BIST_HD_PMP_SCAN_LAST) ?
-               ((uint32_t)wdt_entry - 1u) : 0u;
+        ESP_LOGE(TAG, "no free PMP slot for LP_WDT");
+        return -1;
     }
+    pmp_lock_denied((uint32_t)wdt_entry, DR_REG_LP_WDT_BASE, BIST_HD_PMP_LP_WDT_SIZE);
+    next = ((uint32_t)wdt_entry > BIST_HD_PMP_SCAN_LAST) ?
+           ((uint32_t)wdt_entry - 1u) : 0u;
 
     if (&ulp__lp_mbox_base != NULL) {
         lp_sram_hi = (uint32_t)(uintptr_t)&ulp__lp_mbox_base;
@@ -627,7 +627,8 @@ static int pmp_lock_lp_windows(void)
     }
 
     if (pmp_lock_lp_sram_span(&next, (uint32_t)SOC_RTC_IRAM_LOW, lp_sram_hi) == 0u) {
-        ESP_LOGW(TAG, "no free PMP slot left for M-mode LP SRAM cover; LP_APM0 does not filter M-mode");
+        ESP_LOGE(TAG, "no free PMP slot for companion LP SRAM lockdown");
+        return -1;
     }
     return 0;
 #endif

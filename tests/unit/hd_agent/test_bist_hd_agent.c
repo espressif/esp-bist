@@ -188,7 +188,7 @@ void bist_hd_platform_preempt_unlock(void)
     g_preempt_lock_depth--;
 }
 
-static int g_lock_lp_protection_result = -1;
+static int g_lock_lp_protection_result = 0;
 static int g_lock_lp_protection_calls;
 
 int bist_hd_platform_lock_lp_protection(void)
@@ -486,17 +486,24 @@ static void scenario_audit_ctx(void)
 
 static void scenario_lock_lp_protection(void)
 {
-    /* Succeeds: the agent still starts, and the lockdown ran exactly once. */
+    /* Denied lockdown aborts start before AGENT_READY or worker startup. */
+    g_lock_lp_protection_result = -1;
+    expect_eq_int(bist_hd_agent_start(), -1, "denied lockdown aborts agent_start");
+    expect_eq_int(g_lock_lp_protection_calls, 1, "lockdown attempted once on failed start");
+    expect_eq_int(g_sent_count, 0, "AGENT_READY withheld when lockdown fails");
+
+    /* Succeeding lockdown starts the agent and sends AGENT_READY. */
     g_lock_lp_protection_result = 0;
     agent_start();
-    expect_eq_int(g_lock_lp_protection_calls, 1, "lockdown applied once at start");
+    expect_eq_int(g_lock_lp_protection_calls, 2, "lockdown applied on retry");
+    expect_eq_int(g_sent_count, 1, "AGENT_READY sent after lockdown succeeds");
+    if (g_sent_count > 0) {
+        expect_eq_int(g_sent[0].type, BIST_HD_MSG_AGENT_READY, "first sent frame is AGENT_READY");
+    }
 
-    /* A second start is a no-op and does not re-lock. */
+    /* A subsequent start is a no-op and does not re-lock. */
     expect_eq_int(bist_hd_agent_start(), 0, "second agent_start is a no-op");
-    expect_eq_int(g_lock_lp_protection_calls, 1, "lockdown not re-applied");
-
-    /* Failed lockdown logs warning but does not prevent agent start. */
-    expect_eq_int(g_sent[0].type, BIST_HD_MSG_AGENT_READY, "AGENT_READY sent before lockdown");
+    expect_eq_int(g_lock_lp_protection_calls, 2, "lockdown not re-applied");
 }
 
 int main(int argc, char **argv)
