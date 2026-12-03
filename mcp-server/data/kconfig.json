@@ -544,10 +544,30 @@
     "type": "bool",
     "default": "n",
     "depends_on": "ESP_BIST && !IDF_ESP_BIST_COMPONENT && !ZEPHYR_ESP_BIST_MODULE",
-    "help": "Enable the collection of performance metrics during BIST operations, such as\nexecution time, CPU cycles, and instruction counts.\n\ndepends on IDF_ESP_BIST_COMPONENT || ZEPHYR_ESP_BIST_MODULE",
+    "help": "Enable the collection of performance metrics during BIST operations, such as\nexecution time, CPU cycles, and instruction counts.",
     "menu": "",
     "range": "",
     "prompt": "BIST Metrics Collection"
+  },
+  {
+    "name": "ESP_BIST_WDT_LOG_FEED_INTERVAL",
+    "type": "bool",
+    "default": "n",
+    "depends_on": "ESP_BIST_METRICS",
+    "help": "Measure the CPU cycles between consecutive wdt_feed() calls with the\nBIST metrics API to choose ESP_BIST_WDT_TIMEOUT_US\nand ESP_BIST_WDT_WINDOWED_UNDERFLOW_TIMEOUT_US.",
+    "menu": "",
+    "range": "",
+    "prompt": "Log the time between WDT feeds"
+  },
+  {
+    "name": "ESP_BIST_WDT_LOG_FEED_INTERVAL_PERIOD",
+    "type": "int",
+    "default": "1000",
+    "depends_on": "ESP_BIST_WDT_LOG_FEED_INTERVAL",
+    "help": "Number of wdt_feed() calls covered by one printed min/max summary.\n\ndepends on IDF_ESP_BIST_COMPONENT || ZEPHYR_ESP_BIST_MODULE",
+    "menu": "",
+    "range": "1 1000000",
+    "prompt": "Feeds per interval summary"
   },
   {
     "name": "ESP_BIST_HOST_DIAGNOSTICS",

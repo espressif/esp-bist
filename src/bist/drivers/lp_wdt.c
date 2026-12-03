@@ -16,6 +16,12 @@
 #include "lp_wdt.h"
 #include "hal/lpwdt_ll.h"
 #include "soc/lp_wdt_struct.h"
+#include "bist_conf.h"
+#if CONFIG_ESP_BIST_WDT_LOG_FEED_INTERVAL
+#include "bist_log.h"
+#include "bist_metrics.h"
+#include "ulp_lp_core_cpu_freq_shared.h"
+#endif
 
 /*
  * LP WDT for safety-critical systems:
@@ -40,6 +46,25 @@
 #define LP_SLOW_CLK_FREQ_HZ    32768
 #endif
 
+#if CONFIG_ESP_BIST_WDT_LOG_FEED_INTERVAL
+/* LP core clock: LP_CORE_CYCLES_PER_US_NUM / LP_CORE_CYCLES_PER_US_DENOM cycles per us. */
+#define FEED_LOG_CYCLES_TO_US(cycles) \
+    ((cycles) * LP_CORE_CYCLES_PER_US_DENOM / LP_CORE_CYCLES_PER_US_NUM)
+
+static const char *TAG = "LP_WDT";
+
+struct lp_wdt_feed_log {
+    bist_metrics_t metrics;
+    uint32_t min_cycles;
+    uint32_t max_cycles;
+    uint32_t count;
+    uint32_t all_min_cycles;
+    uint32_t all_max_cycles;
+};
+
+static struct lp_wdt_feed_log feed_log;
+#endif
+
 void lp_wdt_init(uint32_t timeout_us)
 {
     uint32_t timeout_ticks = (uint32_t)((uint64_t)timeout_us * LP_SLOW_CLK_FREQ_HZ / 1000000);
@@ -58,13 +83,62 @@ void lp_wdt_init(uint32_t timeout_us)
     lpwdt_ll_enable(&LP_WDT);
     lpwdt_ll_feed(&LP_WDT);
     lpwdt_ll_write_protect_enable(&LP_WDT);
+
+#if CONFIG_ESP_BIST_WDT_LOG_FEED_INTERVAL
+    feed_log.min_cycles = UINT32_MAX;
+    feed_log.max_cycles = 0;
+    feed_log.count = 0;
+    feed_log.all_min_cycles = UINT32_MAX;
+    feed_log.all_max_cycles = 0;
+    BIST_METRICS_INIT(BIST_METRICS_MODE_CYCLE);
+    BIST_METRICS_BEGIN(feed_log.metrics);
+#endif
 }
 
 void lp_wdt_feed(void)
 {
+#if CONFIG_ESP_BIST_WDT_LOG_FEED_INTERVAL
+    uint32_t cycles;
+
+    BIST_METRICS_END(feed_log.metrics);
+    cycles = feed_log.metrics.end_value - feed_log.metrics.start_value;
+    if (cycles < feed_log.min_cycles) {
+        feed_log.min_cycles = cycles;
+    }
+    if (cycles > feed_log.max_cycles) {
+        feed_log.max_cycles = cycles;
+    }
+    if (cycles < feed_log.all_min_cycles) {
+        feed_log.all_min_cycles = cycles;
+    }
+    if (cycles > feed_log.all_max_cycles) {
+        feed_log.all_max_cycles = cycles;
+    }
+    feed_log.count++;
+#endif
+
     lpwdt_ll_write_protect_disable(&LP_WDT);
     lpwdt_ll_feed(&LP_WDT);
     lpwdt_ll_write_protect_enable(&LP_WDT);
+
+#if CONFIG_ESP_BIST_WDT_LOG_FEED_INTERVAL
+    if (feed_log.count >= CONFIG_ESP_BIST_WDT_LOG_FEED_INTERVAL_PERIOD) {
+        ESP_LOGI(TAG, "WDT feed interval: min=%u us (%u cyc) max=%u us (%u cyc)",
+                 FEED_LOG_CYCLES_TO_US(feed_log.min_cycles), feed_log.min_cycles,
+                 FEED_LOG_CYCLES_TO_US(feed_log.max_cycles), feed_log.max_cycles);
+        ESP_LOGI(TAG, "WDT feed interval all-time: min=%u us (%u cyc) max=%u us (%u cyc)",
+                 FEED_LOG_CYCLES_TO_US(feed_log.all_min_cycles), feed_log.all_min_cycles,
+                 FEED_LOG_CYCLES_TO_US(feed_log.all_max_cycles), feed_log.all_max_cycles);
+        feed_log.min_cycles = UINT32_MAX;
+        feed_log.max_cycles = 0;
+        feed_log.count = 0;
+
+        lpwdt_ll_write_protect_disable(&LP_WDT);
+        lpwdt_ll_feed(&LP_WDT);
+        lpwdt_ll_write_protect_enable(&LP_WDT);
+    }
+    BIST_METRICS_BEGIN(feed_log.metrics);
+#endif
 }
 
 void lp_wdt_disable(void)
