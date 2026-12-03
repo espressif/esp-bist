@@ -245,6 +245,13 @@ Runtime Tests
    - **Rationale**: Detects single-core peripheral read errors or signal mismatch on critical inputs
    - **Execution Frequency**: Called periodically in the main loop for each safety-critical input pin
 
+8. **Reciprocal Analog I/O Test** (``bist_adc_input_reciprocal_test(handle, channel)``)
+
+   - **IEC 60730 Component**: 7.2 (Analog I/O, Class C)
+   - **Purpose**: Cross-validates analog input channel raw conversion between Core 0 and Core 1 (available on dual-core targets such as ESP32-P4 when ``CONFIG_ESP_BIST_ADC_TEST_RECIPROCAL=y`` is selected in ``CONFIG_ESP_BIST_ADC_TEST_TYPE``, replacing the static ADC plausibility tests)
+   - **Rationale**: Detects single-core SAR conversion errors or signal mismatch on critical analog inputs
+   - **Execution Frequency**: Called periodically in the main loop for each safety-critical analog channel
+
 **Error Handling**: All runtime test failures trigger ``fail_safe_exit()``, preventing continued operation with detected faults.
 
 GPIO Configuration
@@ -374,7 +381,7 @@ The application uses default BIST configuration. Customize via ``bist.conf``:
 - ``CONFIG_ESP_BIST_WDT_TIMEOUT_US``: Watchdog timeout
 - ``CONFIG_ESP_BIST_WDT_WINDOWED_UNDERFLOW_TIMEOUT_US``: Windowed WDT underflow timeout
 - ``CONFIG_ESP_BIST_CLOCK_PERCENT_FREQUENCY_DRIFT``: Clock drift tolerance
-- ``CONFIG_ESP_BIST_ADC_PERCENT_DEVIATION``: ADC reading tolerance for plausibility tests
+- ``CONFIG_ESP_BIST_ADC_PERCENT_DEVIATION``: ADC reading tolerance for static plausibility and reciprocal comparison tests
 
 Integration Patterns
 --------------------

@@ -64,3 +64,7 @@ bist_esp_err_t bist_adc_high_level_test(adc_unit_t unit, adc_channel_t channel);
  */
 bist_esp_err_t bist_adc_reference_test(adc_unit_t unit, adc_channel_t channel);
 #endif
+
+#if defined(CONFIG_ESP_BIST_ADC_TEST_RECIPROCAL)
+#include "bist_adc_reciprocal.h"
+#endif

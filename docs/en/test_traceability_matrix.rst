@@ -332,21 +332,26 @@ GPIO Test (IEC 60730 ID: 7.1)
 **Coverage**: 3 static pass tests and 2 static fail cases on target hardware; 2 reciprocal pass tests and 1 reciprocal fail case on target hardware.
 
 ADC Test (IEC 60730 ID: 7.2)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-**Requirement**: ADC configuration and plausibility checks (internal pull-down, pull-up, and VREF biasing).
+**Requirement**: Validate ADC configuration and reading plausibility (internal pull-down, pull-up, and VREF biasing). For reciprocal testing on dual-core targets (such as ESP32-P4), sample the configured analog input channel on both HP cores and reciprocally cross-validate results (H.2.18.15).
 
-**Design**: ``src/bist/core/io/bist_adc.c``, ``src/bist/drivers/adc_oneshot.c`` (``bist_adc_low_level_test()``, ``bist_adc_high_level_test()``, ``bist_adc_reference_test()``; :ref:`adc-plausibility-test`)
+**Design**:
+
+- Static: ``src/bist/core/io/bist_adc.c``, ``src/bist/drivers/adc_oneshot.c`` (``bist_adc_low_level_test()``, ``bist_adc_high_level_test()``, ``bist_adc_reference_test()``; :ref:`analog-io-test`)
+- Reciprocal (ESP32-P4): ``src/bist/core/io/bist_adc_reciprocal.c``, ``src/bist/drivers/adc_oneshot.c`` (``bist_adc_input_reciprocal_test()``; :ref:`analog-io-test`)
 
 **Test Implementation**:
 
-- Hardware-only: ``tests/analog_io_test/pytest_device_analog_io_test.py`` (invalid parameter rejection, pull-down, pull-up, and VREF on ESP32-C3; GDB raw read corruption)
+- Static (Hardware-only): ``tests/analog_io_test/pytest_device_analog_io_test.py`` (invalid parameter rejection, pull-down, pull-up, and VREF on ESP32-C3; GDB raw read corruption)
+- Reciprocal (ESP32-P4): ``tests/analog_io_test_reciprocal/pytest_device_analog_io_test_reciprocal.py`` (dual-core reciprocal ADC input sampling and cross-validation pass on device; GDB raw mismatch fault injection on Core 1 and Core 0)
 
 **Test Results**:
 
-- Hardware: ``tests/analog_io_test/build/tests/{IDF_TARGET_PATH_NAME}_device_report.xml``
+- Static Hardware: ``tests/analog_io_test/build/tests/{IDF_TARGET_PATH_NAME}_device_report.xml``
+- Reciprocal Hardware: ``tests/analog_io_test_reciprocal/build/tests/{IDF_TARGET_PATH_NAME}_device_report.xml``
 
-**Coverage**: 3 test cases (pass + fail) (4 on ESP32-C3).
+**Coverage**: Hardware-only — Static: 3 pass tests and 2 fail cases on target hardware (4 pass and 3 fail on ESP32-C3). Reciprocal (dual-core targets such as ESP32-P4): 2 pass tests and 2 fail cases on target hardware.
 
 Traceability Summary
 --------------------

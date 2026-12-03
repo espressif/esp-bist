@@ -2380,18 +2380,21 @@ CI Test Results
     .. xml-junit-test-results:: tests/digital_io_test_reciprocal/build/tests/{IDF_TARGET_PATH_NAME}_device_report.xml
         :title: Reciprocal GPIO Input Device Test Results
 
-ADC Plausibility Test
----------------------
+Analog I/O Test
+---------------
 
-**Purpose:** Verify that ADC channels can be configured and that analog readings respond plausibly to internal pull-up, pull-down, and (on ESP32-C3) VREF biasing.
+**Purpose:** Verify that ADC channels can be configured, internal biasing and VREF references produce expected digital levels, and analog input channels pass dual-core reciprocal cross-validation on supported SoCs.
+
+Static Plausibility Test
+^^^^^^^^^^^^^^^^^^^^^^^^
 
 QEMU/Emulation Validation
-^^^^^^^^^^^^^^^^^^^^^^^^^^
+"""""""""""""""""""""""""
 
-**Note:** ADC tests are hardware-only.
+**Note:** Static ADC plausibility tests are hardware-only (QEMU does not emulate SAR ADC analog conversion or internal pad biasing).
 
 Hardware Validation
-^^^^^^^^^^^^^^^^^^^
+"""""""""""""""""""
 
 **Test Script:** ``tests/analog_io_test/pytest_device_analog_io_test.py``
 
@@ -2525,6 +2528,73 @@ High and reference checks use ``bist_adc_high_check`` / ``bist_adc_reference_che
     test_BIST_ANALOG_IO_HIGH_LEVEL:FAIL
     test_BIST_ANALOG_IO_REFERENCE:FAIL
 
+Reciprocal ADC Input Test
+^^^^^^^^^^^^^^^^^^^^^^^^^
+
+**Purpose:** Verify analog input channel conversion integrity on dual-core targets (such as ESP32-P4) using reciprocal cross-validation between HP Core 0 and HP Core 1.
+
+QEMU/Emulation Validation
+"""""""""""""""""""""""""
+
+**Note:** Reciprocal ADC input tests are hardware-only (QEMU does not emulate SAR ADC analog conversion).
+
+Hardware Validation
+"""""""""""""""""""
+
+**Test Script:** ``tests/analog_io_test_reciprocal/pytest_device_analog_io_test_reciprocal.py``
+
+**Execution:**
+
+1. Firmware executes on ESP32-P4 hardware: creates an ADC1 oneshot unit, configures ``ADC_CHANNEL_2`` with 12 dB attenuation and the default bitwidth, enables the internal pull-up on the mapped GPIO, waits 10 ms, runs ``bist_adc_input_reciprocal_test(handle, ADC_CHANNEL_2)``, then resets the GPIO and deletes the unit.
+2. On the ``bist_adc_input_reciprocal_test()`` call, Core 0 samples ``ADC_CHANNEL_2`` into shared SRAM slot 0 via ``adc_oneshot_read()``.
+3. Core 0 dispatches sampling of ``ADC_CHANNEL_2`` to Core 1 via ``bist_multicore_call()`` into shared SRAM slot 1.
+4. Core 0 dispatches cross-validation of both slots to Core 1 via ``bist_multicore_call()``.
+5. Core 0 cross-validates both slots locally.
+6. Test returns ``BIST_ESP_OK`` and prints ``test_BIST_Adc_Input_Reciprocal:PASS``.
+7. Invalid arguments test calls the API with ``NULL`` handle and out-of-range channel number (``ADC_LL_CHANNEL_NUM(unit)``), verifying ``BIST_ESP_ADC_TEST_ERR``.
+
+**Expected Output:**
+
+.. code-block::
+
+    test_BIST_Adc_Input_Reciprocal:PASS
+    test_BIST_Adc_Input_Reciprocal_Invalid_Args:PASS
+
+**Failure Test: ``test_adc_input_reciprocal_mismatch_core1_device`` / ``test_adc_input_reciprocal_mismatch_core0_device``**
+
+**GDB Fault Injection Script:**
+
+.. code-block::
+
+    # Connect to OpenOCD GDB stub
+    target remote 127.0.0.1:3333
+    mon reset halt
+    maintenance flush register-cache
+    monitor gdb breakpoint_override hard
+
+    # Breakpoint at Core 1 verification step
+    tb bist_adc_input_verify_core0_on_core1
+    commands
+        set bist_adc_input_shared_results[1].raw = bist_adc_input_shared_results[0].raw + 246
+        monitor step
+        monitor resume
+    end
+    continue
+
+``test_adc_input_reciprocal_mismatch_core0_device`` uses the same script at ``bist_adc_input_verify_core1_on_core0`` so the offset is applied after Core 1 accepts the original pair.
+
+**Fault Injection Method:**
+
+1. GDB attaches to OpenOCD and sets a hardware breakpoint at ``bist_adc_input_verify_core0_on_core1`` (Core 1 check) or ``bist_adc_input_verify_core1_on_core0`` (Core 0 check).
+2. When hit, slot 1 ``raw`` is offset by 246 codes, exceeding ``CONFIG_ESP_BIST_ADC_PERCENT_DEVIATION`` full-scale tolerance.
+3. The verifying core detects the deviation mismatch and returns ``BIST_ESP_ADC_TEST_ERR``.
+
+**Expected Output:**
+
+.. code-block::
+
+    test_BIST_Adc_Input_Reciprocal:FAIL
+
 CI Test Results
 ^^^^^^^^^^^^^^^
 
@@ -2532,6 +2602,11 @@ CI Test Results
 
 .. xml-junit-test-results:: tests/analog_io_test/build/tests/{IDF_TARGET_PATH_NAME}_device_report.xml
     :title: ADC Device Test Results
+
+.. only:: esp32p4
+
+    .. xml-junit-test-results:: tests/analog_io_test_reciprocal/build/tests/{IDF_TARGET_PATH_NAME}_device_report.xml
+        :title: Reciprocal ADC Input Device Test Results
 
 Host Unit Tests
 ---------------
