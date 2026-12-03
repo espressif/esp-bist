@@ -54,8 +54,8 @@ The ESP-BIST library implements on-startup and runtime self-tests and monitoring
 
    * - 4.2
      - Variable Memory
-     - March tests (Class B), Abraham test (H.2.19.1, Class C), stack sentinel checks
-     - RAM corruption, coupling/transition faults, address decoder faults, stack overflows, memory retention errors
+     - March tests (Class B per H.2.19.6), Abraham test with time-division partition pair schedule and progress reporting (Class C per H.2.19.1), stack sentinel checks
+     - RAM corruption, DC faults, dynamic cross links and coupling faults, transition faults, address decoder faults, stack overflows, out-of-bounds schedule indices
      - :ref:`ram-test`
 
    * - 6.3
@@ -135,7 +135,7 @@ The BIST library interfaces with hardware through a HAL layer; low-level access 
 - **Peripheral control** (``components/esp_hw_support/periph_ctrl.c``): Peripheral clock gating and reset control for enabling/disabling hardware modules (e.g., SYSTIMER)
 - **Memory interfaces**:
 
-  - RAM direct access: Direct memory read/write for March A/X RAM tests (``src/bist/core/memory/bist_ram.c``)
+  - RAM direct access: Direct memory read/write for March A, March X, and Abraham RAM tests (``src/bist/core/memory/bist_ram.c``)
   - RTC memory: RTC memory region for PC test function placement (``src/bist/core/cpu/bist_pc.c``, ``src/bist/core/cpu/bist_pc_reciprocal.c``)
   - Linker-defined memory regions: IRAM, Flash, RTC memory, and (ESP32-P4) TCM sections via linker scripts (``src/soc/{IDF_TARGET_PATH_NAME}/ld/linker.ld``)
   - Shared HP SRAM (ESP32-P4 reciprocal tests): statically allocated result slots exchanged between HP cores by the CPU register, CSR, PC, interrupt, and flash reciprocal tests
@@ -272,9 +272,9 @@ Code, data, and safety structures are mapped to explicit linker sections:
 
 - **IRAM (``.iram0.text``)**: All ESP-BIST library code (``libbist_esp.a``), startup routines, exception vector tables, and ``pc_test_0`` are placed in IRAM to guarantee deterministic execution independent of flash cache state.
 - **Flash / IROM (``.flash.text``)**: General application code, as well as ``pc_test_1`` and ``pc_test_2`` (separated by a 64 KB gap to test upper address bits without consuming RAM).
-- **DRAM (``.dram0.data``, ``.dram0.bss``)**: Application and BIST variables. All BIST library read-only data (``*libbist_esp.a:*(.rodata*)``) is placed in DRAM to ensure cache-independent access during self-tests.
+- **DRAM (``.dram0.data``, ``.dram0.bss``)**: Application and BIST variables, including ``struct abraham_progress_state`` (pre-initialized with a magic word) on standalone builds with ``CONFIG_ESP_BIST_RAM_ABRAHAM_TEST``. All BIST library read-only data (``*libbist_esp.a:*(.rodata*)``) is placed in DRAM to ensure cache-independent access during self-tests.
 - **Flash / DROM (``.flash.rodata``)**: Read-only application constants, descriptors, and tables. No executable code is mapped to DROM; the memory protection unit enforces read-only access.
-- **Safe RAM (``.dram0.safe_ram``)**: Dedicated 256-byte RAM-test safe stack, backup buffers, and (on Host Diagnostics ESP-IDF builds) the safe DMA heap pool, excluded from the RAM test region so that the march algorithms can test the entire DRAM without self-corruption; destructively self-tested on each call before live data is backed up.
+- **Safe RAM (``.dram0.safe_ram``)**: Dedicated 256-byte RAM-test safe stack and backup buffers, excluded from the RAM test region so that march algorithms can test the rest of DRAM. The stack and backup buffers are destructively self-tested on each call before live data is backed up. Standalone builds with ``CONFIG_ESP_BIST_RAM_ABRAHAM_TEST`` size the backup for two partitions. Host Diagnostics ESP-IDF builds place the safe DMA heap pool in this section and keep a one-partition March backup.
 - **Stack Sentinel (``.dram0.overflow``)**: Guard block at the bottom of the stack (sized by ``CONFIG_ESP_BIST_STACK_PROTECTION_BLOCK_SIZE``) initialized with pattern ``0xA55A5AA5`` for stack overflow detection.
 - **Dedicated Test Regions (``.rtc.text``, ``.tcm.text``)**: Holds ``pc_test_3`` in RTC/LP RAM, and ``pc_test_4`` in TCM on ESP32-P4 to verify execution across disparate memory spaces.
 - **Flash CRC Sections (``.crc_section_text``, ``.crc_section_data``)**: Dedicated 4-byte fields placed at the end of DROM holding post-build CRC32 checksums of ``.flash.text`` and ``.flash.rodata`` for runtime integrity verification.

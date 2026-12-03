@@ -59,6 +59,7 @@ static bool get_button(void)
 static void runtime_tests(void)
 {
     bist_esp_err_t test_err = BIST_ESP_OK;
+    bist_ram_abraham_progress_t ram_progress;
 
     test_err = bist_cpu_regs_test();
     if (test_err == BIST_ESP_CPU_TEST_ERR) {
@@ -75,6 +76,12 @@ static void runtime_tests(void)
     test_err = bist_ram_test_abraham();
     if (test_err == BIST_ESP_RAM_TEST_ERR) {
         ESP_LOGE(TAG, "RAM Abraham test failed");
+        fail_safe_exit();
+    }
+
+    test_err = bist_ram_test_abraham_get_progress(&ram_progress);
+    if (test_err == BIST_ESP_RAM_TEST_ERR) {
+        ESP_LOGE(TAG, "RAM Abraham get progress failed");
         fail_safe_exit();
     }
 

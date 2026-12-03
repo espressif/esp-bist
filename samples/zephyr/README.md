@@ -46,13 +46,11 @@ interrupt, so the overlays reserve one 4-word frame per direction
 **Post-boot** (runs once, before the LP watchdog is armed):
 - CPU register test
 - RAM March-X test
-- RAM Abraham full test
 - Flash CRC integrity test
 
 **Runtime** (every `CONFIG_ESP_BIST_RUNTIME_TEST_INTERVAL_MS`):
 - CPU register test
 - RAM March-A test
-- RAM Abraham test (one partition pair per round)
 - Stack overflow check
 - Host Q&A challenge
 
@@ -66,12 +64,11 @@ Results are encoded as a `uint32_t` bitmask (see `bist_hd_protocol.h`):
 | 3 | RAM March-X test passed |
 | 4 | Flash CRC test passed |
 | 5 | Stack overflow check passed |
-| 6 | RAM Abraham test passed |
 | 30 | Runtime round |
 | 31 | Post-boot round |
 
-The LP image sets `CONFIG_ESP_BIST_RAM_PARTITION_SIZE=64` (512 B partitions,
-512 B backup buffer) so the companion fits in the ~16 KiB LP SRAM.
+The LP image sets `CONFIG_ESP_BIST_RAM_PARTITION_SIZE=64` (256 B March chunk
+and backup) so the companion fits in the ~16 KiB LP SRAM.
 
 ## Supported boards
 
@@ -117,13 +114,11 @@ test_HD_agent_ready:PASS
 === Post-boot BIST results ===
 test_BIST_cpu_reg:PASS
 test_BIST_ram_march_x:PASS
-test_BIST_ram_abraham:PASS
 test_BIST_flash_crc:PASS
 --- Runtime loop 1/5 ---
 === Runtime BIST results ===
 test_BIST_runtime_cpu_reg:PASS
 test_BIST_runtime_ram_march_a:PASS
-test_BIST_runtime_ram_abraham:PASS
 test_BIST_runtime_stack_check:PASS
 ...
 test_HD_challenge:PASS

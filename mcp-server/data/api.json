@@ -3224,7 +3224,9 @@
     "returns": "BIST_ESP_OK if RAM passes test; BIST_ESP_RAM_TEST_ERR if mismatch detected",
     "note": "",
     "header_file": "src/bist/core/memory/include/bist_ram.h",
-    "kconfig_guards": []
+    "kconfig_guards": [
+      "CONFIG_ESP_BIST_RAM_ABRAHAM_TEST"
+    ]
   },
   {
     "function": "bist_ram_test_march_x",
@@ -3243,7 +3245,7 @@
     "module": "memory",
     "description": "Test RAM integrity using Abraham algorithm (one time-division period)",
     "params": [],
-    "returns": "BIST_ESP_OK if RAM passes test; BIST_ESP_RAM_TEST_ERR if mismatch detected",
+    "returns": "BIST_ESP_OK if RAM passes test; BIST_ESP_RAM_TEST_ERR if RAM pattern mismatch is detected, the RAM span is invalid, or the progress state is corrupted",
     "note": "",
     "header_file": "src/bist/core/memory/include/bist_ram.h",
     "kconfig_guards": []
@@ -3260,14 +3262,41 @@
     "kconfig_guards": []
   },
   {
+    "function": "bist_ram_test_abraham_get_progress",
+    "signature": "bist_esp_err_t bist_ram_test_abraham_get_progress(bist_ram_abraham_progress_t *out)",
+    "module": "memory",
+    "description": "Abraham time-division schedule and coverage progress.",
+    "params": [
+      {
+        "name": "out",
+        "description": "Destination for the progress snapshot; must not be NULL."
+      }
+    ],
+    "returns": "BIST_ESP_OK on success; BIST_ESP_RAM_TEST_ERR if out is NULL, the RAM span is invalid, or the progress state is corrupted",
+    "note": "",
+    "header_file": "src/bist/core/memory/include/bist_ram.h",
+    "kconfig_guards": []
+  },
+  {
     "function": "bist_ram_test_abraham_full",
     "signature": "bist_esp_err_t bist_ram_test_abraham_full(void)",
     "module": "memory",
     "description": "Run Abraham algorithm over all partition pairs (full coverage)",
     "params": [],
-    "returns": "BIST_ESP_OK if all pairs pass; BIST_ESP_RAM_TEST_ERR if any pair fails",
+    "returns": "BIST_ESP_OK if all pairs pass; BIST_ESP_RAM_TEST_ERR if any pair fails, the RAM span is invalid, or the progress state is corrupted",
     "note": "",
     "header_file": "src/bist/core/memory/include/bist_ram.h",
+    "kconfig_guards": []
+  },
+  {
+    "function": "bist_ram_schedule",
+    "signature": "",
+    "module": "memory",
+    "description": "Abraham time-division pair schedule arithmetic.",
+    "params": [],
+    "returns": "",
+    "note": "",
+    "header_file": "src/bist/core/memory/include/bist_ram_schedule.h",
     "kconfig_guards": []
   },
   {

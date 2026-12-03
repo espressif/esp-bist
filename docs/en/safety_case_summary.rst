@@ -4,7 +4,7 @@ Safety Case Summary
 Overview
 --------
 
-This document provides a high-level summary of the safety case for the ESP-BIST library, demonstrating compliance with IEC 60730-1 Annex H (Class B). The safety case links all evidence from requirements, design, implementation, validation, and supporting documentation to show that the library meets its safety objectives.
+This document provides a high-level summary of the safety case for the ESP-BIST library, demonstrating compliance with IEC 60730-1 Annex H (Class B, and Class C on relevant Espressif SoCs). The safety case links all evidence from requirements, design, implementation, validation, and supporting documentation to show that the library meets its safety objectives.
 
 Safety Objectives
 -----------------
@@ -35,13 +35,13 @@ Safety Claims and Evidence
 Claim 1: All IEC 60730 Table H.1 Components Are Tested
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-**Claim**: The ESP-BIST library implements tests for all relevant IEC 60730 Table H.1 components.
+**Claim**: The ESP-BIST library implements tests for all relevant IEC 60730 Table H.1 components, providing Class B coverage and Class C coverage on supported Espressif SoCs.
 
 **Evidence**:
 
-- **Requirements Documentation**: :doc:`software_safety_requirements` maps each component ID (1.1, 1.2, 1.3, 2, 3, 4.1, 4.2, 6.3, 7.1, 7.2) to safety functions
+- **Requirements Documentation**: :doc:`software_safety_requirements` maps each component ID (1.1, 1.2, 1.3, 2, 3, 4.1, 4.2, 6.3, 7.1, 7.2) to Class B and Class C safety functions
 - **Implementation**: All components are implemented as documented in :doc:`module_design_and_coding`
-- **Validation**: All components are tested as documented in :doc:`software_validation`
+- **Validation**: All components are tested as documented in :doc:`software_validation`, including target execution, host unit tests, and GDB fault injection
 
 **Justification**: Direct traceability from IEC 60730 component IDs through requirements, design, implementation, and validation demonstrates complete coverage of relevant components.
 
@@ -67,11 +67,12 @@ Claim 3: Fault Detection Is Effective
 **Evidence**:
 
 - **Fault Injection Testing**: GDB-based fault injection in QEMU and on hardware demonstrates that tests detect injected faults (see :doc:`software_validation`)
+- **Host Unit Testing**: Host-native unit tests verify algorithm logic and boundary conditions (see :doc:`software_validation`)
 - **Hardware Testing**: Real hardware testing validates fault detection under actual operating conditions
-- **Coverage Analysis**: :doc:`coverage_analysis` shows 100% function coverage and comprehensive requirements coverage
+- **Coverage Analysis**: :doc:`coverage_analysis` shows 100% function coverage and comprehensive Class B and Class C requirements coverage
 - **Risk Assessment**: :doc:`risk_assessment` maps hazards to safety functions and demonstrates mitigation
 
-**Justification**: Systematic fault injection, hardware validation, and coverage analysis demonstrate that fault detection mechanisms are effective.
+**Justification**: Systematic fault injection, host unit validation, hardware testing, and coverage analysis demonstrate that fault detection mechanisms are effective.
 
 Claim 4: Error Handling Is Appropriate
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -160,7 +161,7 @@ Safety Case Summary Table
 Residual Risks
 --------------
 
-All identified hazards (documented in :doc:`risk_assessment`) are mitigated through safety functions. Residual risks are considered acceptable for IEC 60730 Class B applications because:
+All identified hazards (documented in :doc:`risk_assessment`) are mitigated through safety functions. Residual risks are considered acceptable for IEC 60730 Class B and Class C (on relevant Espressif SoCs) applications because:
 
 1. **Comprehensive Coverage**: All relevant IEC 60730 components are tested
 2. **Multiple Validation Methods**: Both QEMU (deterministic) and hardware (real-world) testing
@@ -171,10 +172,10 @@ All identified hazards (documented in :doc:`risk_assessment`) are mitigated thro
 Conclusion
 ----------
 
-The ESP-BIST library safety case demonstrates compliance with IEC 60730-1 Annex H (Class B) through:
+The ESP-BIST library safety case demonstrates compliance with IEC 60730-1 Annex H (Class B, and Class C on relevant Espressif SoCs) through:
 
-- **Complete Requirements Coverage**: All relevant IEC 60730 components are implemented and tested
-- **Comprehensive Validation**: Both emulation and hardware testing with fault injection
+- **Complete Requirements Coverage**: All relevant IEC 60730 components are implemented and tested for Class B, with Class C support on relevant Espressif SoCs
+- **Comprehensive Validation**: Emulation, target hardware testing with fault injection, and host unit testing
 - **Appropriate Development Process**: Tool qualification and documentation
 - **Effective Safety Functions**: All safety functions are designed, implemented, and validated
 

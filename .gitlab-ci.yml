@@ -12,6 +12,10 @@ spec:
       type: boolean
       default: false
       description: "Build Espressif QEMU and refresh the remote QEMU cache"
+    run_unit_tests:
+      type: boolean
+      default: true
+      description: "Run unit tests"
     run_device_test:
       type: boolean
       default: true
@@ -283,7 +287,7 @@ test_hd_protocol_unit:
   rules:
     - if: '"$[[ inputs.run_build_docs ]]" == "true"'
       when: never
-    - when: always
+    - if: '"$[[ inputs.run_unit_tests ]]" == "true"'
   script:
     - cmake -S tests/unit/hd_protocol -B build/hd_protocol_test
     - cmake --build build/hd_protocol_test
@@ -299,7 +303,7 @@ test_hd_agent_unit:
   rules:
     - if: '"$[[ inputs.run_build_docs ]]" == "true"'
       when: never
-    - when: always
+    - if: '"$[[ inputs.run_unit_tests ]]" == "true"'
   script:
     - cmake -S tests/unit/hd_agent -B build/hd_agent_test
     - cmake --build build/hd_agent_test
@@ -316,7 +320,7 @@ test_hd_companion_unit:
   rules:
     - if: '"$[[ inputs.run_build_docs ]]" == "true"'
       when: never
-    - when: always
+    - if: '"$[[ inputs.run_unit_tests ]]" == "true"'
   script:
     - cmake -S tests/unit/hd_companion -B build/hd_companion_test
     - cmake --build build/hd_companion_test
@@ -330,11 +334,25 @@ test_clock_math_unit:
   rules:
     - if: '"$[[ inputs.run_build_docs ]]" == "true"'
       when: never
-    - when: always
+    - if: '"$[[ inputs.run_unit_tests ]]" == "true"'
   script:
     - cmake -S tests/unit/clock_math -B build/clock_math_test
     - cmake --build build/clock_math_test
     - ctest --test-dir build/clock_math_test --output-on-failure
+
+test_ram_schedule_unit:
+  stage: Lint
+  image: $CI_DOCKER_REGISTRY/espressif/esp-bist/build-env-3
+  before_script: []
+  tags: [build]
+  rules:
+    - if: '"$[[ inputs.run_build_docs ]]" == "true"'
+      when: never
+    - if: '"$[[ inputs.run_unit_tests ]]" == "true"'
+  script:
+    - cmake -S tests/unit/ram_schedule -B build/ram_schedule_test
+    - cmake --build build/ram_schedule_test
+    - ctest --test-dir build/ram_schedule_test --output-on-failure
 
 pack_idf_component:
   stage: Lint

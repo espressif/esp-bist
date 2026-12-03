@@ -66,17 +66,16 @@ extern "C" {
 #define BIST_HD_BIT_RAM_X    (1u << 3)
 #define BIST_HD_BIT_FLASH    (1u << 4)
 #define BIST_HD_BIT_STACK    (1u << 5)
-#define BIST_HD_BIT_ABRAHAM  (1u << 6)
 #define BIST_HD_BIT_RUNTIME  (1u << 30)
 #define BIST_HD_BIT_POSTBOOT (1u << 31)
 
 #define BIST_HD_POSTBOOT_ALL_PASS \
     (BIST_HD_BIT_CPU_REG | BIST_HD_BIT_CPU_CSR | BIST_HD_BIT_RAM_X | \
-     BIST_HD_BIT_FLASH | BIST_HD_BIT_ABRAHAM)
+     BIST_HD_BIT_FLASH)
 
 #define BIST_HD_RUNTIME_ALL_PASS \
     (BIST_HD_BIT_CPU_REG | BIST_HD_BIT_CPU_CSR | BIST_HD_BIT_RAM_A | \
-     BIST_HD_BIT_STACK | BIST_HD_BIT_ABRAHAM)
+     BIST_HD_BIT_STACK)
 
 /** DIAG_RSP / status payload codes. */
 #define BIST_HD_STATUS_OK             0u

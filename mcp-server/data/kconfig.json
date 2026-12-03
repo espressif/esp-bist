@@ -174,19 +174,29 @@
     "type": "bool",
     "default": "n",
     "depends_on": "",
-    "help": "Enable tests for the RAM memory integrity (March A, March X, and\nAbraham).",
+    "help": "Enable March A and March X RAM tests (IEC 60730 Class B,\nH.2.19.6). Standalone builds also get the Abraham test when\nESP_BIST_RAM_ABRAHAM_TEST is on.",
     "menu": "ESP-BIST Tests",
     "range": "",
     "prompt": "Memory RAM Test"
+  },
+  {
+    "name": "ESP_BIST_RAM_ABRAHAM_TEST",
+    "type": "bool",
+    "default": "y",
+    "depends_on": "!IDF_ESP_BIST_COMPONENT && !ZEPHYR_ESP_BIST_MODULE",
+    "help": "IEC 60730-1 H.2.19.1 variable-memory test. Class C only, and\nonly in the standalone image.",
+    "menu": "ESP-BIST Tests",
+    "range": "",
+    "prompt": "Abraham RAM test (Class C)"
   },
   {
     "name": "ESP_BIST_RAM_PARTITION_SIZE",
     "type": "int",
     "default": "512",
     "depends_on": "ESP_BIST_MEMORY_RAM_TEST",
-    "help": "Backup size, in 32-bit words, for March A and March X on the\nstandalone image and the companion. Abraham tests pairs of the\nsame size. A smaller partition makes a full-span march take\nlonger, because each word is backed up and restored more often,\nand it makes bist_ram_test_abraham_full() run more pairs C(N,2).\nThe safe-RAM backup buffer is 2 x partition_size x 4 bytes.\nThe host march uses ESP_BIST_HD_RAM_PARTITION_SIZE instead, so\nthis value can stay small enough for LP SRAM.\n\nCommon values:\n64   = 256 B partitions, 512 B backup (LP samples)\n256  = 1 KiB partitions, 2 KiB backup (OS-module default)\n512  = 2 KiB partitions, 4 KiB backup (standalone default)\n1024 = 4 KiB partitions, 8 KiB backup",
+    "help": "Chunk size, in 32-bit words, for March A and March X on the\nstandalone image and the companion. A smaller partition makes\na full-span march take longer, because each word is backed up\nand restored more often. The Class B safe-RAM backup is\n1 x partition_size x 4 bytes. With ESP_BIST_RAM_ABRAHAM_TEST\nthe backup is 2 x partition_size x 4 bytes, and\nbist_ram_test_abraham_full() runs C(N,2) pairs.\nThe host march uses ESP_BIST_HD_RAM_PARTITION_SIZE instead, so\nthis value can stay small enough for LP SRAM.\n\nCommon values:\n64   = 256 B March chunk (LP samples)\n256  = 1 KiB March chunk (OS-module default)\n512  = 2 KiB March chunk (standalone default; Abraham backup is 4 KiB)\n1024 = 4 KiB March chunk (Abraham backup is 8 KiB)",
     "menu": "ESP-BIST Tests",
-    "range": "",
+    "range": "1 1024",
     "prompt": "RAM test partition size (words)"
   },
   {
@@ -604,7 +614,7 @@
     "type": "int",
     "default": "256",
     "depends_on": "ESP_BIST_HD_AUDIT_RAM",
-    "help": "Backup size, in 32-bit words, for the host March A. The companion\nkeeps using RAM_PARTITION_SIZE, so a shared HP/LP configuration can\ngive the LP image a small partition and the host its own. A smaller\npartition makes the host march take longer, because each word is\nbacked up and restored more often. The safe-RAM backup buffer is\n2 x partition_size x 4 bytes.",
+    "help": "Backup size, in 32-bit words, for the host March A. The companion\nkeeps using RAM_PARTITION_SIZE, so a shared HP/LP configuration can\ngive the LP image a small partition and the host its own. A smaller\npartition makes the host march take longer, because each word is\nbacked up and restored more often. The safe-RAM backup buffer is\n1 x partition_size x 4 bytes.",
     "menu": "Host Diagnostics Audits",
     "range": "4 1024",
     "prompt": "Host RAM March partition size (words)"

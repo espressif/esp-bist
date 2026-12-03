@@ -127,7 +127,7 @@ The BIST routines work by temporarily backing up a chunk of the heap before perf
 
 - Abraham:
 
-`bist_ram_test_abraham` implements the 10-element Abraham algorithm (30 operations per cell) for Class C–level variable-memory coverage. It detects stuck-at, transition, coupling, and address decoder faults. The test uses time-division over partition pairs: each call tests one pair of partitions (sized by `CONFIG_ESP_BIST_RAM_PARTITION_SIZE`) from the RAM region, and `bist_ram_test_abraham_full` runs the complete pair schedule for full coupling coverage across the entire region.
+`bist_ram_test_abraham` implements the 10-element Abraham algorithm (30 operations per cell) for Class C variable-memory coverage. It is compiled only into the standalone image (`CONFIG_ESP_BIST_RAM_ABRAHAM_TEST`). IDF and Zephyr stay on March A and March X. The test detects stuck-at, transition, coupling, and address decoder faults. Each call tests one pair of partitions (sized by `CONFIG_ESP_BIST_RAM_PARTITION_SIZE`), and `bist_ram_test_abraham_full` runs the complete pair schedule.
 
 ## Non-volatile memory Test
 

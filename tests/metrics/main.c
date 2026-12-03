@@ -71,6 +71,25 @@ static const char *TAG = "metrics test";
 
 #define MEASURE(name, setup, expr) MEASURE_CHECKED(name, setup, expr, 1)
 
+/*
+ * Abraham coverage geometry, printed next to the abraham_full timing so a
+ * full-cycle cost can be read directly: one call walks one pair, so a full
+ * cycle needs total_pairs calls. Used by the fault-detection-time argument in
+ * the application guide.
+ */
+static void print_ram_schedule(void)
+{
+    bist_ram_abraham_progress_t p;
+
+    if (bist_ram_test_abraham_get_progress(&p) != BIST_ESP_OK) {
+        ESP_LOGE(TAG, "METRICS_RAM_SCHEDULE unavailable");
+        return;
+    }
+    ESP_LOGI(TAG, "METRICS_RAM_SCHEDULE partition_words=%u partitions=%u total_pairs=%u",
+             (unsigned)p.partition_words, (unsigned)p.num_partitions,
+             (unsigned)p.total_pairs);
+}
+
 int main(void)
 {
     ESP_LOGI(TAG, "METRICS_BANNER soc=%s cpu_mhz=%d ram_partition_words=%d",
@@ -119,6 +138,7 @@ int main(void)
     wdt_windowed_deinit();
 
     ESP_LOGI(TAG, "NOTE abraham_full is quadratic in the partition count");
+    print_ram_schedule();
     MEASURE("bist_ram_test_abraham_full", bist_ram_test_abraham_reset(), bist_ram_test_abraham_full());
 
     ESP_LOGI(TAG, "METRICS_DONE soc=%s", METRICS_SOC);

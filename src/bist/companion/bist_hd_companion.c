@@ -343,10 +343,6 @@ static uint32_t run_postboot_tests(void)
     if (bist_ram_test_march_x() == BIST_ESP_OK) {
         mask |= BIST_HD_BIT_RAM_X;
     }
-    ESP_LOGD(TAG, "postboot: ram_abraham_full");
-    if (bist_ram_test_abraham_full() == BIST_ESP_OK) {
-        mask |= BIST_HD_BIT_ABRAHAM;
-    }
 #endif
 #ifdef CONFIG_ESP_BIST_MEMORY_FLASH_TEST
     ESP_LOGD(TAG, "postboot: flash");
@@ -383,11 +379,6 @@ static uint32_t run_runtime_tests(void)
         mask |= BIST_HD_BIT_RAM_A;
     }
     lp_wdt_feed();
-    ESP_LOGD(TAG, "runtime: ram_abraham");
-    if (bist_ram_test_abraham() == BIST_ESP_OK) {
-        mask |= BIST_HD_BIT_ABRAHAM;
-    }
-    lp_wdt_feed();
 #endif
 #ifdef CONFIG_ESP_BIST_STACK_TEST
     ESP_LOGD(TAG, "runtime: stack");
@@ -410,7 +401,7 @@ static uint32_t expected_postboot_mask(void)
     m |= BIST_HD_BIT_CPU_CSR;
 #endif
 #ifdef CONFIG_ESP_BIST_MEMORY_RAM_TEST
-    m |= BIST_HD_BIT_RAM_X | BIST_HD_BIT_ABRAHAM;
+    m |= BIST_HD_BIT_RAM_X;
 #endif
 #ifdef CONFIG_ESP_BIST_MEMORY_FLASH_TEST
     m |= BIST_HD_BIT_FLASH;
@@ -429,7 +420,7 @@ static uint32_t expected_runtime_mask(void)
     m |= BIST_HD_BIT_CPU_CSR;
 #endif
 #ifdef CONFIG_ESP_BIST_MEMORY_RAM_TEST
-    m |= BIST_HD_BIT_RAM_A | BIST_HD_BIT_ABRAHAM;
+    m |= BIST_HD_BIT_RAM_A;
 #endif
 #ifdef CONFIG_ESP_BIST_STACK_TEST
     m |= BIST_HD_BIT_STACK;
