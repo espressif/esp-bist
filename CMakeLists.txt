@@ -17,7 +17,7 @@ idf_component_register(
     INCLUDE_DIRS ${_bist_hd_incs}
     PRIV_INCLUDE_DIRS ${_bist_hd_priv_incs}
     LDFRAGMENTS "src/bist/ld/hd_ram_idf.lf"
-    PRIV_REQUIRES ulp soc heap esp_hw_support
+    PRIV_REQUIRES ulp soc heap esp_hw_support esp_hal_security esp_psram
     REQUIRED_IDF_TARGETS esp32c5 esp32c6 esp32p4
 )
 
@@ -27,3 +27,15 @@ if(CONFIG_ESP_BIST_HD_AUDIT_RAM)
 endif()
 
 bist_idf_hp_apply_definitions()
+
+# ESP32-C5: Wrap boot PMP configuration to reserve entries 11-13 for lockdown.
+if(CONFIG_IDF_TARGET_ESP32C5 AND CONFIG_ESP_BIST_HOST_DIAGNOSTICS AND CONFIG_ESP_BIST_HD_LOCK_LP_MEM_PMP)
+    target_sources(${COMPONENT_LIB} PRIVATE
+        "${CMAKE_CURRENT_LIST_DIR}/src/bist/host/idf/bist_hd_c5_pmp_boot.c")
+    target_include_directories(${COMPONENT_LIB} PRIVATE
+        "$ENV{IDF_PATH}/components/esp_hw_support/port/esp32c5"
+        "$ENV{IDF_PATH}/components/esp_hw_support/port/esp32c5/private_include")
+    target_link_options(${COMPONENT_LIB} INTERFACE
+        "-Wl,--wrap=esp_cpu_configure_region_protection"
+        "-Wl,-u,__wrap_esp_cpu_configure_region_protection")
+endif()

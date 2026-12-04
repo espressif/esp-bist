@@ -69,6 +69,22 @@ uint32_t bist_hd_comp_port_elapsed_us(uint32_t start_tick);
  */
 void bist_hd_comp_port_delay_us(uint32_t us);
 
+/**
+ * @brief Revoke HP hardware access to LP safety-critical peripherals.
+ *
+ * Active on ESP32-P4 via HP2LP_PERI_PMS; no-op on other targets.
+ *
+ * @return 0 on success, -1 if lockdown could not be applied.
+ */
+#if defined(IS_ULP_COCPU) && !defined(SOC_TARGET_ESP32P4)
+static inline int bist_hd_comp_port_lock_lp_protection(void)
+{
+    return 0;
+}
+#else
+int bist_hd_comp_port_lock_lp_protection(void);
+#endif
+
 #ifdef __cplusplus
 }
 #endif

@@ -25,6 +25,8 @@
 #include <bist_hd_agent.h>
 #include <bist_hd_protocol.h>
 
+#include "lp_lockdown_test.h"
+
 /* Let the LP core boot and register its mbox callback before AGENT_READY. */
 #define LP_BOOT_SETTLE_MS 200
 
@@ -171,6 +173,17 @@ ZTEST(bist_lp, test_hd_checkpoint)
 		      runtime_rounds, RUNTIME_LOOPS);
 }
 
+ZTEST(bist_lp, test_hd_lp_lockdown)
+{
+	if (!IS_ENABLED(CONFIG_ESP_BIST_HD_LOCK_LP_MEM_PMP) ||
+	    IS_ENABLED(CONFIG_SOC_ESP32C6)) {
+		ztest_test_skip();
+	}
+
+	zassert_ok(hd_zephyr_verify_lp_lockdown(),
+		   "LP hardware FFI lockdown check failed");
+}
+
 ZTEST(bist_lp, test_hd_fail_closed_reset_cause)
 {
 #ifdef CONFIG_BIST_HD_TEST_STARVE_AGENT
@@ -261,6 +274,19 @@ int main(void)
 
 #ifdef CONFIG_BIST_HD_TEST_STARVE_AGENT
 	starve_agent();
+#endif
+
+#ifdef CONFIG_BIST_HD_TEST_LP_LOCKDOWN
+	{
+		int lock_err = hd_zephyr_verify_lp_lockdown();
+
+		err = bist_hd_agent_wait_lp_status(&status, BIST_HD_BIT_RUNTIME,
+						   STATUS_TIMEOUT_MS);
+		bist_hd_checkpoint_reached();
+		printk("test_HD_lp_lockdown:%s\n",
+		       (lock_err == 0 && err == 0) ? "PASS" : "FAIL");
+		hd_zephyr_trigger_lp_tamper();
+	}
 #endif
 
 	while (1) {

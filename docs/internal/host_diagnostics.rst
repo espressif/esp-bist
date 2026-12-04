@@ -500,7 +500,10 @@ Boot and Init (``bist_hd_companion_init``)
    :align: center
 
    blockdiag {
-       "Mailbox Init" -> "Wait AGENT_READY";
+       "Mailbox Init" -> "LP Lockdown";
+       "LP Lockdown" -> "Lockdown OK?";
+       "Lockdown OK?" -> "Wait AGENT_READY" [label = "yes"];
+       "Lockdown OK?" -> "Safe State" [label = "no"];
        "Wait AGENT_READY" -> "Ready OK?";
        "Ready OK?" -> "Post-boot BIST" [label = "yes"];
        "Ready OK?" -> "Safe State" [label = "timeout / bad frame"];
@@ -510,6 +513,8 @@ Boot and Init (``bist_hd_companion_init``)
        "Report LP_STATUS" -> "Arm LP WDT";
 
        "Mailbox Init" [shape = roundedbox];
+       "LP Lockdown" [shape = box];
+       "Lockdown OK?" [shape = diamond];
        "Wait AGENT_READY" [shape = box];
        "Ready OK?" [shape = diamond];
        "Post-boot BIST" [shape = box];
@@ -522,6 +527,11 @@ Boot and Init (``bist_hd_companion_init``)
 Ordered steps:
 
 #. ``bist_hd_comp_port_init()`` -- mailbox hardware.
+#. ``bist_hd_comp_port_lock_lp_protection()`` -- with
+   ``CONFIG_ESP_BIST_HD_LOCK_LP_MEM_PMP`` on ESP32-P4, revoke HP access to
+   ``LP_WDT``, ``LP_PERICLKRST``, ``LP_PERI_PMS`` and ``HP2LP_PERI_PMS``
+   (see :ref:`hd-hw-ffi-lockdown`). A failure indicates the host already modified
+   the permission map; the companion transitions immediately to safe state.
 #. (Optional) ``bist_cpu_stack_overflow_init()`` if stack test enabled.
 #. Block on ``bist_hd_comp_port_recv()`` until ``AGENT_READY`` arrives or
    ``CONFIG_ESP_BIST_HD_AGENT_READY_TIMEOUT_US`` expires. On timeout or a
@@ -651,6 +661,15 @@ On the HP side, ``bist_hd_agent_start()`` performs a one-shot setup:
    pending words or frames that predate ``AGENT_READY`` must be dropped. IDF
    drains with a bounded non-blocking receive loop, and Zephyr purges its RX
    message queue.
+#. With ``CONFIG_ESP_BIST_HD_LOCK_LP_MEM_PMP`` enabled, invoke
+   ``bist_hd_platform_lock_lp_protection()``: lock PMP entries over
+   ``LP_WDT`` (ESP32-C5/P4), companion LP SRAM (ESP32-C5/P4), and ``LPPERI``
+   (ESP32-P4, replicated across HP cores via ``esp_ipc_call_blocking()``),
+   demote the HP core to REE0, and configure ``LP_APM0`` to deny companion LP
+   SRAM (ESP32-C5/C6). Executing before ``AGENT_READY`` ensures a failed
+   lockdown returns immediately without sending ``AGENT_READY`` or
+   starting the worker thread, so the companion fails closed on handshake
+   timeout.
 #. Send ``AGENT_READY`` magic word (``0xCAFECAFE``) to the companion.
 #. Start a high-priority worker thread (FreeRTOS task / Zephyr cooperative
    thread).
@@ -830,11 +849,142 @@ Triggers for safe state:
 - Protocol / FFI violation (bad sequence, corrupted frame, or illegal HP warm reboot).
 - Bounded mailbox TX timeout or RX timeout during init or runtime.
 - ``AGENT_READY`` timeout or wrong frame type during init.
+- Denied hardware lockdown at init, i.e. the host already owns the LP
+  permission map (see :ref:`hd-hw-ffi-lockdown`).
 
 Applications may override the weak ``bist_hd_safe_state()`` to drive
 product-specific cut-offs (GPIO, relay, power) before the WDT reset; any custom
 override must ensure ``LP_WDT`` remains armed if a full-chip reset is part of
 the product's safe state.
+
+.. _hd-hw-ffi-lockdown:
+
+Hardware FFI Lockdown of LP Memory and LP Peripherals
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+``CONFIG_ESP_BIST_HD_LOCK_LP_MEM_PMP`` enforces Freedom from Interference (FFI)
+at the hardware level using SoC-specific protection units (PMP, PMS, APM).
+Unauthorized HP core or DMA accesses to ``LP_WDT`` or companion LP SRAM trigger
+access faults or bus errors. Enabled by default.
+
+.. list-table:: Lockdown mechanism per SoC
+   :header-rows: 1
+   :widths: 12 30 58
+
+   * - SoC
+     - Mechanism
+     - Enforced Denials
+   * - ESP32-P4
+     - ``HP2LP_PERI_PMS`` (LP companion), locked hart-local PMP (HP agent)
+     - Companion revokes HP access to ``LP_WDT`` (bit 5), ``LP_PERICLKRST`` (bit 8),
+       ``LP_PERI_PMS`` (bit 19), ``HP2LP_PERI_PMS`` (bit 20), user-mode ``LP_SRAM``
+       (bit 23), and REGDMA LP access. HP agent locks PMP entries (``PMP_L``,
+       ``NONE``) over ``LP_WDT``, ``LPPERI``, and companion LP SRAM
+       ``[_rtc_ulp_memory_start, _rtc_text_start)`` on Core 0 and Core 1.
+       Hardware ``LP_MAILBOX``, ``LP_PMU``, and ``LP_UART`` remain writable.
+   * - ESP32-C5
+     - Locked hart-local PMP (HP agent), ``LP_APM0`` (HP agent)
+     - Boot PMP reserves entries 11-13 and locks entry 14 as a NAPOT allow for
+       image loading. After copy, HP agent locks entries 11-12 (TOR ``NONE``) over
+       companion LP SRAM ``[SOC_RTC_IRAM_LOW, mailbox)`` and entry 13 (NAPOT ``NONE``,
+       1 KiB) over ``DR_REG_LP_WDT_BASE`` (0x600B1C00). Lower PMP index takes
+       precedence, faulting M-mode companion SRAM accesses while preserving mailbox
+       and host ``.rtc.*`` (``>= _rtc_text_start``) access on entry 14. ``LP_APM0``
+       region 1 is locked ``NONE`` for REE0..REE2;
+       REGDMA, SDIO, and GDMA masters are locked to REE0.
+   * - ESP32-C6
+     - ``LP_APM0`` (HP agent)
+     - ``LP_APM0`` region 1 is set to ``NONE`` for REE0..REE2 over companion LP SRAM,
+       with software mailbox carved out. DMA masters are set to REE0 (unlocked;
+       hardware configuration locks are unsupported on C6). Overlapping PMP is
+       unsupported; HP M-mode accesses are not filtered by ``LP_APM0``.
+
+Hardware Constraints and Allocation
+""""""""""""""""""""""""""""""""""""
+
+- **Multi-Core PMP Replication**:
+  PMP registers are hart-local CSRs. On dual-core ESP32-P4, the HP agent
+  replicates PMP entries to Core 1 via ``esp_ipc_call_blocking()``.
+  Companion-owned ``HP2LP_PERI_PMS`` registers are write-once until chip reset.
+
+- **Privilege Enforcement**:
+  Setting ``PMP_L = 1`` binds M-mode and U-mode execution, generating precise
+  load/store faults and preventing CSR modification until CPU reset. On
+  ESP32-P4, ``HP2LP_PERI_PMS`` access is revoked in both ``COREn_MM`` and
+  ``COREn_UM`` registers.
+
+- **Watchdog Protection vs. Reset Recovery**:
+  On ESP32-C5, ``LP_TEE`` persists across ``RTC_WDT_SYS``. Denying ``LP_WDT`` via
+  ``LP_TEE`` causes reset loops in startup code (``init_disable_rtc_wdt``) and
+  panic handlers. Therefore, ``LP_WDT`` denial is enforced exclusively via
+  hart-local PMP, which clears on CPU reset.
+
+- **APM Security Modes and Mailbox Carve-Out**:
+  ``LP_APM0`` filters REE0..REE2 transactions. The HP core is placed in REE0
+  (unlocked to permit reset recovery). Mailbox carve-outs remain accessible:
+  - ESP-IDF: 128-byte software mailbox (``ulp__lp_mbox_base``).
+  - Zephyr: IPC shared memory tail from ``ipc_shm`` to ``SOC_RTC_IRAM_HIGH``.
+
+Coverage per Framework
+"""""""""""""""""""""""
+
+.. list-table:: Lockdown coverage per framework
+   :header-rows: 1
+   :widths: 14 22 22 22 20
+
+   * - Framework
+     - ESP32-P4
+     - ESP32-C5
+     - ESP32-C6
+     - Notes
+   * - ESP-IDF
+     - ``HP2LP_PERI_PMS`` + ``LP_WDT``/``LPPERI``/LP-SRAM PMP
+     - ``LP_WDT`` PMP + LP SRAM TOR + ``LP_APM0``
+     - ``LP_APM0`` region and REE0 masters
+     - On C5, runtime PMP TOR protects companion SRAM while mailbox stays allowed on entry 14.
+   * - Zephyr
+     - ``HP2LP_PERI_PMS`` + ``LP_WDT``/LP-SRAM PMP
+     - ``LP_WDT`` PMP + LP SRAM TOR + ``LP_APM0``
+     - ``LP_APM0`` region and REE0 masters
+     - Static PMP covers ``LP_WDT``. ``bist_lp_sram`` is reserved unlocked for image loading, then locked to ``NONE`` at runtime. ``LPPERI`` remains writable for LP core startup.
+
+**Zephyr PMP Integration:**
+Zephyr configures its PMP layout during ``z_riscv_pmp_init()`` from iterable
+sections before installing the dynamic kernel catch-all.
+``src/bist/host/zephyr/bist_hd_zephyr_pmp.c`` defines:
+
+.. code-block:: c
+
+   #if DT_NODE_EXISTS(DT_NODELABEL(ulp_ram))
+   PMP_SOC_REGION_DEFINE(bist_lp_sram, (const void *)(uintptr_t)BIST_HD_LP_SRAM_START,
+                         (const void *)(uintptr_t)BIST_HD_LP_SRAM_END, PMP_R | PMP_W);
+   #endif
+   PMP_SOC_REGION_DEFINE(bist_lp_wdt, (const void *)DR_REG_LP_WDT_BASE,
+                         (const void *)(DR_REG_LP_WDT_BASE + BIST_HD_LP_WDT_SIZE),
+                         PMP_L);
+
+- ``BIST_HD_LP_WDT_SIZE``: 0x400 (1 KiB) on ESP32-C5, 0x1000 (4 KiB) on ESP32-P4.
+- ``bist_lp_wdt`` is locked immediately with ``PMP_L`` to bind M-mode.
+- ``bist_lp_sram`` starts unlocked (``PMP_R | PMP_W``) for image loading;
+  ``bist_hd_zephyr_pmp_lock_lp_sram()`` strips R/W/X and sets ``PMP_L`` before
+  sending ``AGENT_READY``.
+- ``bist_hd_platform_lock_lp_protection()`` verifies PMP CSR readback at runtime.
+- Requires ``CONFIG_RISCV_PMP=y``.
+
+Execution Sequence and Failure Handling
+""""""""""""""""""""""""""""""""""""""""
+
+1. **Companion Initialization** (``bist_hd_companion_init()``):
+   Executes ``bist_hd_comp_port_lock_lp_protection()`` after mailbox setup.
+   If hardware lock fails, companion immediately enters safe state and arms
+   ``LP_WDT``.
+
+2. **Host Agent Initialization** (``bist_hd_agent_start()``):
+   Executes ``bist_hd_platform_lock_lp_protection()`` before sending
+   ``AGENT_READY`` or starting the worker thread. If lockdown fails,
+   ``bist_hd_agent_start()`` logs an error and returns ``-1`` without sending
+   ``AGENT_READY``, causing the companion to enter safe state on handshake
+   timeout.
 
 .. _hd-audit-catalog:
 
@@ -989,6 +1139,15 @@ Q&A, checkpoint, and IRQ latency stay independent of ``CONFIG_ESP_BIST_HD_AUDIT`
        Strips ``MALLOC_CAP_DMA`` from general internal heaps at startup so
        active Wi-Fi, BLE, and GDMA buffers/descriptors stay outside the live
        marched span. Set to 0 to disable.
+   * - ``CONFIG_ESP_BIST_HD_LOCK_LP_MEM_PMP``
+     - Hardware FFI lockdown of LP_WDT, LPPERI, and LP SRAM (default on).
+       ESP32-P4: LP companion programs ``HP2LP_PERI_PMS``; HP agent locks PMP
+       over ``LP_WDT``, ``LPPERI``, and LP SRAM. ESP32-C5: boot PMP leaves
+       entries 11-13 free under a NAPOT allow of LP SRAM; the HP agent then
+       locks a TOR ``NONE`` over companion LP SRAM and a NAPOT ``NONE`` over
+       ``LP_WDT``. ``LP_APM0`` covers REE-tagged DMA masters.
+       ESP32-C6: HP agent configures ``LP_APM0`` over LP SRAM.
+       See :ref:`hd-hw-ffi-lockdown`. Requires a full reset to reconfigure.
 
 Timing Parameters
 ^^^^^^^^^^^^^^^^^
@@ -1080,7 +1239,7 @@ Runs host-native via ``cmake`` + ``ctest``; no device required.
 **Companion verdict matrix** (``tests/unit/hd_companion/``):
 
 Drives the real ``bist_hd_companion.c`` state machine against a scripted fake
-agent. 29 scenarios cover the judgment logic without hardware:
+agent. 31 scenarios cover the judgment logic without hardware:
 
 .. list-table::
    :header-rows: 1
@@ -1092,6 +1251,13 @@ agent. 29 scenarios cover the judgment logic without hardware:
      - Normal ``AGENT_READY`` handshake accepted
    * - ``no_ready``
      - Timeout when no ``AGENT_READY`` arrives enters safe state and arms ``LP_WDT``
+   * - ``lock_denied``
+     - A denied hardware lockdown at init (the host already owns the LP
+       permission map) enters safe state and arms ``LP_WDT`` instead of
+       continuing unsupervised
+   * - ``lock_applied_once``
+     - The lockdown runs once at init and is not repeated by LP_WDT arming,
+       while ``LP_WDT`` is still armed and re-armed normally
    * - ``ready_wrong_type``
      - Non-``AGENT_READY`` first frame enters safe state and arms ``LP_WDT``
    * - ``postboot_fail``
@@ -1176,6 +1342,17 @@ verified.
        reaches the companion after a partial frame error
    * - ``diag_req_handled``
      - Incoming ``DIAG_REQ`` is dispatched to ``bist_hd_audit_handle_diag()``
+   * - ``diag_ram_audit``
+     - ``BIST_HD_AUDIT_RAM`` runs the march with the preempt and IRQ locks held,
+       releases both, and commits ``STATUS_OK`` then ``STATUS_FAIL``
+   * - ``audit_ctx``
+     - Audit-context read/commit: invalid ids and NULL out are rejected,
+       committed status and duration are what ``bist_hd_agent_audit_get()``
+       returns
+   * - ``lock_lp_protection``
+     - A failed hardware lockdown aborts ``bist_hd_agent_start()`` before
+       ``AGENT_READY`` is sent; a succeeding lockdown runs before
+       ``AGENT_READY`` and is not repeated by a second ``bist_hd_agent_start()``
 
 On-Target Fail-Closed Tests
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1183,7 +1360,7 @@ On-Target Fail-Closed Tests
 **ESP-IDF** (``tests/integration/hd_idf/``):
 
 The test application makes the host misbehave; the companion enters safe state;
-the LP WDT resets the chip. Four configurations:
+the LP WDT resets the chip. Five configurations:
 
 - ``hd_key_mismatch``: HP is built with ``BIST_HD_CHALLENGE_KEY=0x5A5A5A5A``
   (a key the LP companion does not share), so the production answer path
@@ -1197,12 +1374,21 @@ the LP WDT resets the chip. Four configurations:
   ``bist_hd_checkpoint_reached()`` (``CONFIG_BIST_HD_TEST_SKIP_CHECKPOINT``).
   The companion's checkpoint deadline is the only path to safe state, proving
   the checkpoint audit alone triggers the fail-closed reaction.
-- ``hd_host_sw_reset``: After supervision is armed, HP illegally calls
-  ``esp_restart()`` (``CONFIG_BIST_HD_TEST_HOST_SW_RESET``), triggering an
-  unauthorized ``SW_CPU`` warm reboot whose startup path disarms ``LP_WDT``
-  (``init_disable_rtc_wdt``). The companion refuses re-handshaking, recovers
-  from the ``LP_WDT`` tamper via its ``2 * CONFIG_ESP_BIST_WDT_TIMEOUT_US``
-  re-arm check, and escalates the violation into a full ``WDT`` system reset.
+- ``hd_host_sw_reset``: Explicitly disables ``CONFIG_ESP_BIST_HD_LOCK_LP_MEM_PMP``
+  (``=n``) and calls ``esp_restart()`` (``CONFIG_BIST_HD_TEST_HOST_SW_RESET``)
+  after supervision is armed. The unauthorized ``SW_CPU`` warm reboot disarms
+  ``LP_WDT`` during ``init_disable_rtc_wdt``; the companion refuses
+  re-handshaking, recovers via its ``2 * CONFIG_ESP_BIST_WDT_TIMEOUT_US``
+  re-arm check, and escalates the tamper into a full ``WDT`` system reset.
+- ``hd_lp_lockdown``: Keeps ``CONFIG_ESP_BIST_HD_LOCK_LP_MEM_PMP=y`` (default)
+  and runs ``CONFIG_BIST_HD_TEST_LP_LOCKDOWN`` on ESP32-C5 and ESP32-P4:
+  non-destructively probes every active hardware barrier (PMP load/store
+  access-fault traps over ``LP_WDT`` and companion LP SRAM across all HP cores,
+  companion-owned ``HP2LP_PERI_PMS`` self-lock on ESP32-P4, and ``LP_APM0``
+  lock bits on ESP32-C5), confirms companion health
+  (``test_HD_lp_lockdown:PASS``), and
+  then performs an unguarded LP tamper/stall that forces a full ``LP_WDT``
+  system reset. ESP32-C6 lacks overlapping PMP and is excluded from this test.
 
 The pytest (``pytest_device_hd_idf.py``) asserts:
 
@@ -1210,21 +1396,28 @@ The pytest (``pytest_device_hd_idf.py``) asserts:
 #. ``test_BIST_postboot:PASS``
 #. ``test_HD_safe_dma_pool:PASS``
 #. ``test_HD_fail_closed_armed:PASS``
+#. ``test_HD_lp_lockdown:PASS`` (on ``hd_lp_lockdown``)
 #. ``rst:0x10 (LP_WDT_SYS|RTC_WDT_SYS|CHIP_LP_WDT_RESET)``
 
-Targets: ESP32-C5, ESP32-C6, ESP32-P4.
+Targets: ESP32-C5, ESP32-C6, ESP32-P4 (``hd_lp_lockdown``: ESP32-C5, ESP32-P4).
 
 **Zephyr** (``tests/integration/hd_zephyr/``):
 
 Twister test cases:
 
-- ``bist.hd.selftest`` -- happy path via ztest.
+- ``bist.hd.selftest`` -- happy path via ztest (includes ``test_hd_lp_lockdown``
+  on ESP32-C5 and ESP32-P4; skipped on ESP32-C6).
 - ``bist.hd.reset_cause`` -- starvation triggers reboot; second boot checks
   ``hwinfo`` for ``RESET_WATCHDOG``.
 - ``bist.hd.key_mismatch`` -- HP key mismatch causes WDT reset.
 - ``bist.hd.starved_agent`` -- starvation causes WDT reset (console harness).
 - ``bist.hd.skip_checkpoint`` -- HP answers Q&A correctly but never sends
   checkpoints; checkpoint deadline alone causes WDT reset (console harness).
+- ``bist.hd.lp_lockdown`` -- probes PMP ``LP_WDT`` and companion LP SRAM deny
+  (C5/P4), companion-owned ``HP2LP_PERI_PMS`` self-lock (P4), and ``LP_APM0``
+  region and REE0 master locks (C5), logs ``test_HD_lp_lockdown:PASS``, and
+  executes an unguarded LP tamper/stall that resets the SoC (console harness;
+  ESP32-C6 excluded).
 
 Platforms: ESP32-C5, ESP32-C6, ESP32-P4.
 

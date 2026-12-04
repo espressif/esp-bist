@@ -20,10 +20,14 @@ extern "C" {
 /**
  * @brief One-shot companion setup.
  *
- * Order: mailbox init → wait AGENT_READY → post-boot LP BIST → report
- * LP_STATUS → LP WDT init. Any failure after mailbox init enters
- * bist_hd_safe_state(), which arms the LP WDT so pre-handshake and post-boot
- * failures also fail closed. Returns so the application can own the main loop.
+ * Order: mailbox init → hardware FFI lockdown → wait AGENT_READY → post-boot
+ * LP BIST → report LP_STATUS → LP WDT init. Any failure after mailbox init
+ * enters bist_hd_safe_state(), which arms the LP WDT so pre-handshake and
+ * post-boot failures also fail closed. Returns so the application can own the
+ * main loop.
+ *
+ * When CONFIG_ESP_BIST_HD_LOCK_LP_MEM_PMP is enabled, hardware FFI lockdown
+ * revokes HP access to LP_WDT and LP peripherals before awaiting AGENT_READY.
  *
  * @return 0 on success, -1 on failure (safe-state entered once mailbox is up)
  */

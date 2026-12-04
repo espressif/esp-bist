@@ -768,5 +768,15 @@
     "menu": "Host Diagnostics Audits",
     "range": "",
     "prompt": "Challenge response key"
+  },
+  {
+    "name": "ESP_BIST_HD_LOCK_LP_MEM_PMP",
+    "type": "bool",
+    "default": "y",
+    "depends_on": "ESP_BIST_HOST_DIAGNOSTICS",
+    "help": "Hardware-enforce Freedom from Interference (FFI): cause unauthorized\nHP core or DMA stores to LP_WDT, LPPERI, or LP SRAM to trap, preventing a\nrunaway host from disarming the watchdog or overwriting the companion.\n\nOn by default because software protocol alone cannot constrain a\nmalfunctioning host. Silicon enforcement by target:\n\n- ESP32-P4: Companion unilaterally locks HP2LP_PERI_PMS before host boot;\nHP cores lock PMP entries (NONE, zero R/W/X) over LP_WDT, LPPERI, and\nthe companion LP SRAM partition.\n- ESP32-C5: HP agent moves the HP core to REE0 (unlocked, so the next\nboot can restore TEE) and programs LP_APM0 to deny companion LP SRAM\nto every REE mode. ESP-IDF carves out the 128 B software mailbox.\nZephyr carves out the ipc shared-memory tail, which also holds the\nmbox busy flags. A locked PMP entry (NONE, 1 KiB) covers LP_WDT and\nclears on CPU reset. LP_TEE is not used to deny LP_WDT: it survives\nRTC_WDT_SYS.\n- ESP32-C6: same LP_APM0 denial and REE0 HP core, with the same mailbox\ncarve-out. No overlapping PMP entry is programmed.\n\nNote: On Zephyr, PMP lockdown requires CONFIG_RISCV_PMP and covers LP_WDT\nplus companion LP SRAM where overlapping PMP is supported. The HP core\nand DMA masters also move to REE0 where LP_APM0 is supported.",
+    "menu": "Host Diagnostics Audits",
+    "range": "",
+    "prompt": "Hardware FFI lockdown of LP memory and LP peripherals"
   }
 ]

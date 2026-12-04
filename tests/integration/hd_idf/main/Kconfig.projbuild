@@ -36,8 +36,19 @@ config BIST_HD_TEST_HOST_SW_RESET
     default n
     help
       After supervision is armed, app_main() calls esp_restart() to attempt
-      an unauthorized HP warm reboot (SW_CPU). The LP companion recovers
-      from init_disable_rtc_wdt by re-arming LP_WDT to force a full system
-      reset.
+      an unauthorized HP warm reboot (SW_CPU). Pair with
+      CONFIG_ESP_BIST_HD_LOCK_LP_MEM_PMP=n to exercise the companion's
+      2 * WDT_TIMEOUT_US LP_WDT tamper-recovery path after init_disable_rtc_wdt.
+
+config BIST_HD_TEST_LP_LOCKDOWN
+    bool "Verify APM/PMP/PMS hardware lockdown and attempt unguarded LP tamper"
+    default n
+    help
+      With CONFIG_ESP_BIST_HD_LOCK_LP_MEM_PMP=y (default), probes active
+      hardware barriers (hart-local PMP store faults on ESP32-C5/P4 across HP cores,
+      companion-owned HP2LP_PERI_PMS self-lock on ESP32-P4, and LP_APM0
+      filtering and lock bits on ESP32-C5), verifies companion liveness
+      (test_HD_lp_lockdown:PASS), and triggers an unguarded LP tamper/stall
+      forcing an LP_WDT system reset.
 
 endmenu

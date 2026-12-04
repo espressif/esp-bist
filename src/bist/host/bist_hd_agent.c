@@ -18,8 +18,13 @@
 #include "bist_hd_platform.h"
 #include "bist_hd_protocol.h"
 #include "bist_hd_transport.h"
+#include "bist_log.h"
 
 #include "bist_conf.h"
+
+#ifdef CONFIG_ESP_BIST_HD_LOCK_LP_MEM_PMP
+static const char *TAG = "hd_agent";
+#endif
 
 static int s_started;
 static int s_have_seq;
@@ -117,6 +122,14 @@ int bist_hd_agent_start(void)
     }
 
     bist_hd_transport_flush();
+
+#ifdef CONFIG_ESP_BIST_HD_LOCK_LP_MEM_PMP
+    /* Lock LP protection before sending AGENT_READY; withhold handshake on failure. */
+    if (bist_hd_platform_lock_lp_protection() != 0) {
+        ESP_LOGE(TAG, "LP protection lockdown failed");
+        return -1;
+    }
+#endif
 
     ready.type = BIST_HD_MSG_AGENT_READY;
     if (bist_hd_transport_send(&ready, 10000) != 0) {

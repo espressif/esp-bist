@@ -188,6 +188,15 @@ void bist_hd_platform_preempt_unlock(void)
     g_preempt_lock_depth--;
 }
 
+static int g_lock_lp_protection_result = 0;
+static int g_lock_lp_protection_calls;
+
+int bist_hd_platform_lock_lp_protection(void)
+{
+    g_lock_lp_protection_calls++;
+    return g_lock_lp_protection_result;
+}
+
 /* ----- core BIST stubs (invoked by bist_hd_audits.c) ------------------- */
 
 static bist_esp_err_t g_cpu_regs_result = BIST_ESP_OK;
@@ -475,6 +484,28 @@ static void scenario_audit_ctx(void)
     expect_eq_u32(result.duration_ms, 3u, "duration is the latest value");
 }
 
+static void scenario_lock_lp_protection(void)
+{
+    /* Denied lockdown aborts start before AGENT_READY or worker startup. */
+    g_lock_lp_protection_result = -1;
+    expect_eq_int(bist_hd_agent_start(), -1, "denied lockdown aborts agent_start");
+    expect_eq_int(g_lock_lp_protection_calls, 1, "lockdown attempted once on failed start");
+    expect_eq_int(g_sent_count, 0, "AGENT_READY withheld when lockdown fails");
+
+    /* Succeeding lockdown starts the agent and sends AGENT_READY. */
+    g_lock_lp_protection_result = 0;
+    agent_start();
+    expect_eq_int(g_lock_lp_protection_calls, 2, "lockdown applied on retry");
+    expect_eq_int(g_sent_count, 1, "AGENT_READY sent after lockdown succeeds");
+    if (g_sent_count > 0) {
+        expect_eq_int(g_sent[0].type, BIST_HD_MSG_AGENT_READY, "first sent frame is AGENT_READY");
+    }
+
+    /* A subsequent start is a no-op and does not re-lock. */
+    expect_eq_int(bist_hd_agent_start(), 0, "second agent_start is a no-op");
+    expect_eq_int(g_lock_lp_protection_calls, 2, "lockdown not re-applied");
+}
+
 int main(int argc, char **argv)
 {
     const char *scenario;
@@ -501,6 +532,8 @@ int main(int argc, char **argv)
         scenario_diag_ram_audit();
     } else if (strcmp(scenario, "audit_ctx") == 0) {
         scenario_audit_ctx();
+    } else if (strcmp(scenario, "lock_lp_protection") == 0) {
+        scenario_lock_lp_protection();
     } else {
         printf("unknown scenario '%s'\n", scenario);
         return 2;

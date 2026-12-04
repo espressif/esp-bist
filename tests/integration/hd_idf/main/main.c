@@ -35,11 +35,16 @@
 #include "bist_hd_agent.h"
 #include "bist_hd_protocol.h"
 
+#ifdef CONFIG_BIST_HD_TEST_LP_LOCKDOWN
+#include "lp_lockdown_test.h"
+#endif
+
 #if !defined(CONFIG_BIST_HD_TEST_KEY_MISMATCH) && \
     !defined(CONFIG_BIST_HD_TEST_STARVE_AGENT) && \
     !defined(CONFIG_BIST_HD_TEST_SKIP_CHECKPOINT) && \
-    !defined(CONFIG_BIST_HD_TEST_HOST_SW_RESET)
-#error "Select a fault: CONFIG_BIST_HD_TEST_KEY_MISMATCH, CONFIG_BIST_HD_TEST_STARVE_AGENT, CONFIG_BIST_HD_TEST_SKIP_CHECKPOINT or CONFIG_BIST_HD_TEST_HOST_SW_RESET"
+    !defined(CONFIG_BIST_HD_TEST_HOST_SW_RESET) && \
+    !defined(CONFIG_BIST_HD_TEST_LP_LOCKDOWN)
+#error "Select a fault: CONFIG_BIST_HD_TEST_KEY_MISMATCH, CONFIG_BIST_HD_TEST_STARVE_AGENT, CONFIG_BIST_HD_TEST_SKIP_CHECKPOINT, CONFIG_BIST_HD_TEST_HOST_SW_RESET or CONFIG_BIST_HD_TEST_LP_LOCKDOWN"
 #endif
 
 #define MAILBOX_TIMEOUT_MS   10000
@@ -219,6 +224,18 @@ void app_main(void)
     fflush(stdout);
     esp_rom_delay_us(2000);
     esp_restart();
+#endif
+
+#ifdef CONFIG_BIST_HD_TEST_LP_LOCKDOWN
+    {
+        bool lock_ok = bist_hd_test_verify_lp_lockdown();
+
+        /* Verify companion runtime status after barrier probes. */
+        err = bist_hd_agent_wait_lp_status(&status, BIST_HD_BIT_RUNTIME, MAILBOX_TIMEOUT_MS);
+        bist_hd_checkpoint_reached();
+        printf("test_HD_lp_lockdown:%s\n", (lock_ok && err == 0) ? "PASS" : "FAIL");
+        bist_hd_test_trigger_lp_tamper();
+    }
 #endif
 
     ESP_ERROR_CHECK(esp_sleep_enable_ulp_wakeup());

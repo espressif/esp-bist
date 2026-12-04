@@ -8,6 +8,11 @@
 
 #include "bist_hd_platform.h"
 
+#if defined(CONFIG_ESP_BIST_HD_LOCK_LP_MEM_PMP)
+#include "bist_hd_lp_apm.h"
+#include "bist_hd_zephyr_pmp.h"
+#endif
+
 #include <zephyr/irq.h>
 #include <zephyr/kernel.h>
 
@@ -111,4 +116,29 @@ void bist_hd_platform_preempt_lock(void)
 void bist_hd_platform_preempt_unlock(void)
 {
 	k_sched_unlock();
+}
+
+int bist_hd_platform_lock_lp_protection(void)
+{
+#if defined(CONFIG_ESP_BIST_HD_LOCK_LP_MEM_PMP)
+	/* Configure LP_APM0 runtime protection. */
+	int ret = bist_hd_apm_lock_lp_sram();
+
+#if defined(SOC_TARGET_ESP32C5) || (defined(SOC_TARGET_ESP32P4) && defined(CONFIG_RISCV_PMP))
+	/* Lock companion LP SRAM to NONE and verify LP_WDT PMP configuration. */
+	if (bist_hd_zephyr_pmp_lock_lp_sram() != 0) {
+		ret = -1;
+	}
+	if (bist_hd_zephyr_pmp_verify_lp_wdt() != 0) {
+		ret = -1;
+	}
+#elif !defined(SOC_TARGET_ESP32P4) && !BIST_HD_LP_APM_AVAILABLE
+	/* Neither mechanism exists on this SoC. */
+	return -1;
+#endif
+
+	return ret;
+#else
+	return -1;
+#endif
 }

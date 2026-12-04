@@ -9,6 +9,7 @@
 #include "bist_hd_comp_port.h"
 
 #include "bist_conf.h"
+#include "bist_hd_comp_lock.h"
 #include "ulp_lp_core_mailbox.h"
 #include "ulp_lp_core_utils.h"
 
@@ -102,3 +103,10 @@ uint32_t bist_hd_comp_port_elapsed_us(uint32_t start_tick)
 {
     return (ulp_lp_core_get_cpu_cycles() - start_tick) / HD_LP_MHZ;
 }
+
+#if !defined(IS_ULP_COCPU) || defined(SOC_TARGET_ESP32P4)
+int bist_hd_comp_port_lock_lp_protection(void)
+{
+    return bist_hd_comp_lock_lp_peri_pms();
+}
+#endif
