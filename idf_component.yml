@@ -1,4 +1,4 @@
-version: "2.0.0-rc.1"
+version: "2.0.0-rc.2"
 description: "Espressif's Built-In Self Test (BIST) Library for IEC 60730 Class B functional safety"
 url: "https://github.com/espressif/esp-bist"
 repository: "https://github.com/espressif/esp-bist.git"
