@@ -1,0 +1,59 @@
+pre_commit:
+  stage: Lint
+  before_script:
+    - . $IDF_PATH/export.sh
+  tags: [build]
+  extends: .rules:pre-commit
+  script:
+    - |
+      if [ "$CI_PIPELINE_SOURCE" = "merge_request_event" ]; then
+        echo "Running pre-commit on files changed in the merge request"
+        pre-commit run --from-ref "$CI_MERGE_REQUEST_DIFF_BASE_SHA" --to-ref "$CI_COMMIT_SHA"
+      elif git rev-parse --verify -q HEAD~1 > /dev/null; then
+        echo "Running pre-commit on files changed in commit $CI_COMMIT_SHA"
+        pre-commit run --from-ref HEAD~1 --to-ref HEAD
+      else
+        echo "No parent commit available, skipping pre-commit"
+        exit 0
+      fi
+
+.unit_test_template:
+  stage: Lint
+  before_script: []
+  tags: [build]
+  extends: .rules:unit-tests
+  script:
+    - cmake -S tests/unit/${UNIT_SUITE} -B build/${UNIT_SUITE}_test
+    - cmake --build build/${UNIT_SUITE}_test
+    - ctest --test-dir build/${UNIT_SUITE}_test --output-on-failure
+
+# Host-native Host Diagnostics protocol / challenge unit tests (no DUT / IDF).
+test_hd_protocol_unit:
+  extends: .unit_test_template
+  variables:
+    UNIT_SUITE: hd_protocol
+
+# Host-native unit tests for the HP agent's checkpoint counter: verifies the
+# private counter starts at 1, steps by 1, and consumes IDs on send failures.
+test_hd_agent_unit:
+  extends: .unit_test_template
+  variables:
+    UNIT_SUITE: hd_agent
+
+# Host-native verdict tests for the LP companion state machine: a scripted fake
+# agent plays every way a host can be wrong (bad value, replayed seq, wrong
+# frame, silence, late answer) against the real companion code.
+test_hd_companion_unit:
+  extends: .unit_test_template
+  variables:
+    UNIT_SUITE: hd_companion
+
+test_clock_math_unit:
+  extends: .unit_test_template
+  variables:
+    UNIT_SUITE: clock_math
+
+test_ram_schedule_unit:
+  extends: .unit_test_template
+  variables:
+    UNIT_SUITE: ram_schedule

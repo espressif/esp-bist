@@ -1,0 +1,181 @@
+spec:
+  inputs:
+    build_docker_image:
+      type: boolean
+    build_qemu_remote:
+      type: boolean
+    run_unit_tests:
+      type: boolean
+    run_device_test:
+      type: boolean
+    run_qemu_upstream_test:
+      type: boolean
+    run_qemu_remote_test:
+      type: boolean
+    run_idf_test:
+      type: boolean
+    run_zephyr_test:
+      type: boolean
+    run_build_standalone:
+      type: boolean
+    run_build_docs:
+      type: boolean
+    socs:
+      type: string
+
+---
+
+.skip_unselected:
+  soc_target:
+    if: '"$[[ inputs.socs ]]" != "all" && $SOC_TARGET !~ /^($[[ inputs.socs ]])$/'
+    when: never
+  soc_tag:
+    if: '"$[[ inputs.socs ]]" != "all" && $SOC_TAG !~ /^($[[ inputs.socs ]])$/'
+    when: never
+  idf_target:
+    if: '"$[[ inputs.socs ]]" != "all" && $IDF_TARGET !~ /^($[[ inputs.socs ]])$/'
+    when: never
+  docs_cache:
+    if: '"$[[ inputs.socs ]]" != "all"'
+    when: never
+
+.rules:pre-commit:
+  rules:
+    - if: '"$[[ inputs.run_build_docs ]]" == "true"'
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      variables:
+        # Make sure the MR's base commit is fetched even on a shallow clone,
+        # so pre-commit can diff against it below.
+        GIT_FETCH_EXTRA_FLAGS: --prune --quiet --no-tags $CI_MERGE_REQUEST_DIFF_BASE_SHA
+    - when: always
+
+.rules:unit-tests:
+  rules:
+    - if: '"$[[ inputs.run_build_docs ]]" == "true"'
+      when: never
+    - if: '"$[[ inputs.run_unit_tests ]]" == "true"'
+
+.rules:pack-idf-component:
+  rules:
+    - if: '"$[[ inputs.run_build_docs ]]" == "true"'
+      when: never
+    - when: always
+
+.rules:build-docker-image:
+  rules:
+    - if: '"$[[ inputs.run_build_docs ]]" == "true"'
+      when: never
+    - if: '"$[[ inputs.build_docker_image ]]" == "true"'
+    - changes:
+        - .devcontainer/Dockerfile
+      when: manual
+
+.rules:build-mcuboot:
+  rules:
+    - if: '"$[[ inputs.run_build_docs ]]" == "true"'
+      when: never
+    - if: '"$[[ inputs.run_build_standalone ]]" == "true"'
+    - if: '"$[[ inputs.run_device_test ]]" == "true"'
+    - if: '"$[[ inputs.run_qemu_upstream_test ]]" == "true"'
+    - if: '"$[[ inputs.run_qemu_remote_test ]]" == "true"'
+
+.rules:build-qemu-remote:
+  rules:
+    - if: '"$[[ inputs.run_build_docs ]]" == "true"'
+      when: never
+    - if: $CI_COMMIT_BRANCH == "main"
+    - if: '"$[[ inputs.build_qemu_remote ]]" == "true"'
+
+.rules:build-tests:
+  rules:
+    - if: '"$[[ inputs.run_build_docs ]]" == "true"'
+      when: never
+    - !reference [.skip_unselected, soc_target]
+    - if: '"$[[ inputs.run_device_test ]]" == "true"'
+    - if: '"$[[ inputs.run_qemu_upstream_test ]]" == "true"'
+    - if: '"$[[ inputs.run_qemu_remote_test ]]" == "true"'
+
+.rules:standalone-samples:
+  rules:
+    - if: '"$[[ inputs.run_build_docs ]]" == "true"'
+      when: never
+    - !reference [.skip_unselected, soc_target]
+    - if: '"$[[ inputs.run_build_standalone ]]" == "true"'
+
+.rules:zephyr:
+  rules:
+    - if: '"$[[ inputs.run_build_docs ]]" == "true"'
+      when: never
+    - !reference [.skip_unselected, soc_tag]
+    - if: '"$[[ inputs.run_zephyr_test ]]" == "true"'
+
+.rules:idf:
+  rules:
+    - if: '"$[[ inputs.run_build_docs ]]" == "true"'
+      when: never
+    - !reference [.skip_unselected, idf_target]
+    - if: '"$[[ inputs.run_idf_test ]]" == "true"'
+
+.rules:qemu-upstream:
+  rules:
+    - if: '"$[[ inputs.run_build_docs ]]" == "true"'
+      when: never
+    - !reference [.skip_unselected, soc_target]
+    - if: '"$[[ inputs.run_qemu_upstream_test ]]" == "true"'
+
+.rules:qemu-remote:
+  rules:
+    - if: '"$[[ inputs.run_build_docs ]]" == "true"'
+      when: never
+    - !reference [.skip_unselected, soc_target]
+    - if: '"$[[ inputs.run_qemu_remote_test ]]" != "true"'
+      when: never
+    - when: always
+
+.rules:device-test:
+  rules:
+    - if: '"$[[ inputs.run_build_docs ]]" == "true"'
+      when: never
+    - !reference [.skip_unselected, soc_target]
+    - if: '"$[[ inputs.run_device_test ]]" == "true"'
+
+.rules:cache-docs-reports:
+  rules:
+    - if: '"$[[ inputs.run_build_docs ]]" == "true"'
+      when: never
+    - !reference [.skip_unselected, docs_cache]
+    - if: '"$[[ inputs.run_device_test ]]" == "true" &&
+           "$[[ inputs.run_qemu_upstream_test ]]" == "true" &&
+           "$[[ inputs.run_qemu_remote_test ]]" == "true"'
+    - if: '"$[[ inputs.run_device_test ]]" == "true" &&
+           "$[[ inputs.run_qemu_upstream_test ]]" == "true"'
+
+.rules:build-docs:
+  rules:
+    - if: '"$[[ inputs.run_build_docs ]]" == "true"'
+    - if: '"$[[ inputs.run_device_test ]]" == "true" &&
+           "$[[ inputs.run_qemu_upstream_test ]]" == "true" &&
+           "$[[ inputs.run_qemu_remote_test ]]" == "true" &&
+           "$[[ inputs.run_idf_test ]]" == "true"'
+    - if: '"$[[ inputs.run_device_test ]]" == "true" &&
+           "$[[ inputs.run_qemu_upstream_test ]]" == "true" &&
+           "$[[ inputs.run_idf_test ]]" == "true"'
+
+.rules:deploy-preview-docs:
+  rules:
+    - if: '"$[[ inputs.run_build_docs ]]" == "true" && $CI_COMMIT_BRANCH == "main"'
+      when: never
+    - if: '"$[[ inputs.run_build_docs ]]" == "true" && $CI_COMMIT_TAG'
+      when: never
+    - if: '"$[[ inputs.run_build_docs ]]" == "true"'
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+
+.rules:deploy-prod-docs:
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_TAG
+      when: always
+
+.rules:upload-idf-component:
+  rules:
+    - if: $CI_COMMIT_TAG
