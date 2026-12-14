@@ -531,6 +531,7 @@ build_zephyr_twister:
   variables:
     ZEPHYR_WORKSPACE: "$CI_PROJECT_DIR/zephyr-workspace"
     ZEPHYR_EXTRA_MODULES: "$CI_PROJECT_DIR"
+    CMAKE_BUILD_PARALLEL_LEVEL: "8"
   script:
     - west init -m https://github.com/zephyrproject-rtos/zephyr.git -o=--depth=1 "$ZEPHYR_WORKSPACE" || true
     - cd "$ZEPHYR_WORKSPACE"
@@ -546,7 +547,7 @@ build_zephyr_twister:
     - pip3 install -r "$ZEPHYR_WORKSPACE/zephyr/scripts/requirements-actions.txt" --require-hashes
     - pip3 install cbor2
     - west zephyr-export
-    - west twister --prep-artifacts-for-testing -p $ZEPHYR_BOARD
+    - west twister -j "$CMAKE_BUILD_PARALLEL_LEVEL" --prep-artifacts-for-testing -p $ZEPHYR_BOARD
         -T "$CI_PROJECT_DIR/samples/zephyr"
         -T "$CI_PROJECT_DIR/tests/integration/hd_zephyr"
         --outdir "$CI_PROJECT_DIR/twister-out"
