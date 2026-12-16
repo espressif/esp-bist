@@ -63,7 +63,7 @@ static void __attribute__((noinline, noclone)) bist_gpio_input_sample_job(void *
 
     BIST_ADD_LABEL("bist_gpio_input_sample");
 
-    result->level = (uint32_t)gpio_get_level(s_gpio_input_pin);
+    result->level = gpio_get_level(s_gpio_input_pin);
     result->status = (uint32_t)BIST_ESP_OK;
 }
 
@@ -106,7 +106,7 @@ static void verify_gpio_input_job(void *arg)
                                                  &bist_gpio_input_shared_results[1]);
 }
 
-bist_esp_err_t bist_gpio_input_reciprocal_test(gpio_num_t gpio_num)
+bist_esp_err_t bist_gpio_read_reciprocal(gpio_num_t gpio_num, int* level)
 {
     volatile bist_gpio_input_result_t *test_result_core_0 = &bist_gpio_input_shared_results[0];
     volatile bist_gpio_input_result_t *test_result_core_1 = &bist_gpio_input_shared_results[1];
@@ -158,6 +158,8 @@ bist_esp_err_t bist_gpio_input_reciprocal_test(gpio_num_t gpio_num)
                  (unsigned)test_result_core_0->level, (unsigned)test_result_core_1->level);
         return BIST_ESP_IO_TEST_ERR;
     }
+
+    *level = test_result_core_0->level;
 
     return BIST_ESP_OK;
 }
