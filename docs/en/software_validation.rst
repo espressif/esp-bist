@@ -2322,15 +2322,15 @@ Hardware Validation
 
 1. Firmware executes on ESP32-P4 hardware:
 
-   - Configures GPIO2 in ``GPIO_MODE_INPUT_OUTPUT``, sets level to 0 and runs ``bist_gpio_input_reciprocal_test(GPIO2)``, sets level to 1 and runs ``bist_gpio_input_reciprocal_test(GPIO2)``, then resets GPIO2.
-   - Configures GPIO8 in ``GPIO_MODE_INPUT`` (with internal pull-up enabled by ``gpio_reset_pin()``), runs ``bist_gpio_input_reciprocal_test(GPIO8)``, then resets GPIO8.
+   - Configures GPIO2 in ``GPIO_MODE_INPUT_OUTPUT``, sets level to 0 and runs ``bist_gpio_read_reciprocal(GPIO2, &level)``, sets level to 1 and runs ``bist_gpio_read_reciprocal(GPIO2, &level)``, then resets GPIO2.
+   - Configures GPIO8 in ``GPIO_MODE_INPUT`` (with internal pull-up enabled by ``gpio_reset_pin()``), runs ``bist_gpio_read_reciprocal(GPIO8, &level)``, then resets GPIO8.
 
-2. On each ``bist_gpio_input_reciprocal_test()`` call, Core 0 samples the pin into shared SRAM slot 0 via ``gpio_get_level()``.
+2. On each ``bist_gpio_read_reciprocal()`` call, Core 0 samples the pin into shared SRAM slot 0 via ``gpio_get_level()``.
 3. Core 0 dispatches sampling of the same pin to Core 1 via ``bist_multicore_call()`` into shared SRAM slot 1.
 4. Core 0 dispatches cross-validation of both slots to Core 1 via ``bist_multicore_call()``.
-5. Core 0 cross-validates both slots locally.
+5. Core 0 cross-validates both slots locally. On success, Core 0's level is written through the caller's ``level`` pointer.
 6. Test returns ``BIST_ESP_OK`` for all runs and prints ``test_BIST_Gpio_Input_Reciprocal:PASS``.
-7. Invalid pin test calls the API with ``SOC_GPIO_PIN_COUNT`` and ``-1``, verifying ``BIST_ESP_IO_TEST_ERR``.
+7. Invalid pin test calls ``bist_gpio_read_reciprocal()`` with ``SOC_GPIO_PIN_COUNT`` and ``-1`` and a level pointer, verifying ``BIST_ESP_IO_TEST_ERR``.
 
 **Expected Output:**
 

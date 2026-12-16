@@ -2289,15 +2289,15 @@ Reciprocal Dual-Core GPIO Input Test (ESP32-P4)
         "Core 1: Validate Both" [label = "Core 1:\nValidate slots 0 & 1 (IPC)", shape = diamond];
         "Core 0: Validate Both" [label = "Core 0:\nValidate slots 0 & 1", shape = diamond];
         Error [label = "Return\nBIST_ESP_IO_TEST_ERR"];
-        Success [label = "Return\nBIST_ESP_OK"];
+        Success [label = "Write *level\nReturn BIST_ESP_OK"];
     }
 
-For dual-core reciprocal verification, samples one input pin on both HP cores and compares the evidence:
+``bist_gpio_read_reciprocal()`` samples one input pin on both HP cores and compares the evidence:
 
 1. **Local Sample (Core 0)**: Core 0 reads the pin level via ``gpio_get_level()`` into shared SRAM slot 0.
 2. **Remote Sample (Core 1)**: Core 0 dispatches sampling of the same pin to HP Core 1 into shared SRAM slot 1.
 3. **Remote Cross-Validation (Core 1)**: Core 0 dispatches verification to Core 1, which verifies that both slots completed, levels are valid (0 or 1), and levels are equal.
-4. **Local Cross-Validation (Core 0)**: Core 0 runs the same verification locally.
+4. **Local Cross-Validation (Core 0)**: Core 0 runs the same verification locally. On success, Core 0's level is written through the caller's ``level`` pointer. A failing return leaves that pointer unchanged.
 
 The runtime reciprocal test is non-invasive: it only reads the pin and does not reset it, change its direction, or drive a level.
 
@@ -2308,13 +2308,13 @@ The reciprocal test exchanges evidence using a fixed-layout structure (``bist_gp
 
 - Exactly 8 bytes per slot (2 slots: Core 0 and Core 1).
 - Contains no pointers, verified at compile time with ``_Static_assert`` on total structure size and field offsets.
-- Contains execution ``status`` (preset to ``BIST_ESP_IO_TEST_ERR`` before reading) and sampled ``level``.
+- Contains execution ``status`` (preset to ``BIST_ESP_IO_TEST_ERR`` before reading) and sampled ``level`` (``int``, 0 or 1).
 
 Module API
 ^^^^^^^^^^
 
 .. metrics-table:: tests/metrics/build/tests/{IDF_TARGET_PATH_NAME}_metrics.json
-   :functions: bist_gpio_output_test, bist_gpio_input_test, bist_gpio_input_reciprocal_test
+   :functions: bist_gpio_output_test, bist_gpio_input_test, bist_gpio_read_reciprocal
 
 Source Files
 ^^^^^^^^^^^^

@@ -317,7 +317,7 @@ GPIO Test (IEC 60730 ID: 7.1)
 **Design**:
 
 - Static: ``src/bist/core/io/bist_gpio.c``, ``src/bist/drivers/gpio.c`` (``bist_gpio_output_test()``, ``bist_gpio_input_test()``; :ref:`digital-io-test`)
-- Reciprocal (ESP32-P4): ``src/bist/core/io/bist_gpio_reciprocal.c``, ``src/bist/drivers/gpio.c`` (``bist_gpio_input_reciprocal_test()``; :ref:`digital-io-test`)
+- Reciprocal (ESP32-P4): ``src/bist/core/io/bist_gpio_reciprocal.c``, ``src/bist/drivers/gpio.c`` (``bist_gpio_read_reciprocal()``; :ref:`digital-io-test`)
 
 **Test Implementation**:
 
