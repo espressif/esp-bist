@@ -1,0 +1,160 @@
+# One archive of the reports the manual embeds. Each test job only has its own
+# SoC, and a shared cache key keeps the last writer, so this job publishes the
+# merged snapshot after every report job has finished.
+cache_docs_reports:
+  stage: Test Device
+  before_script: []
+  tags: [build]
+  allow_failure: true
+  extends: .rules:cache-docs-reports
+  needs:
+    - job: test_qemu_upstream
+      artifacts: true
+      parallel:
+        matrix:
+          - SOC_TARGET: !reference [.matrices, qemu_upstream_socs]
+            TEST_SUITE: !reference [.matrices, main_suite_parts]
+          - SOC_TARGET: !reference [.matrices, reciprocal_suite_socs]
+            TEST_SUITE: !reference [.matrices, reciprocal_suite_parts]
+    - job: test_qemu_remote
+      optional: true
+      artifacts: true
+      parallel:
+        matrix:
+          - SOC_TARGET: !reference [.matrices, qemu_remote_socs]
+            TEST_SUITE: !reference [.matrices, main_suite_parts]
+          - SOC_TARGET: !reference [.matrices, reciprocal_suite_socs]
+            TEST_SUITE: !reference [.matrices, reciprocal_suite_parts]
+    - job: test_device
+      artifacts: true
+      parallel:
+        matrix:
+          - SOC_TARGET: !reference [.matrices, socs]
+            TEST_SUITE: !reference [.matrices, main_suite_parts]
+          - SOC_TARGET: !reference [.matrices, reciprocal_suite_socs]
+            TEST_SUITE: !reference [.matrices, reciprocal_suite_parts]
+    - job: test_metrics
+      artifacts: true
+      parallel:
+        matrix:
+          - SOC_TARGET: !reference [.matrices, socs]
+  cache:
+    - key: $DOCS_REPORTS_CACHE_KEY
+      paths:
+        - tests/*/build/tests/*_qemu_report.xml
+        - tests/*/build/tests/*_device_report.xml
+        - tests/metrics/build/tests/*_metrics.json
+      policy: push
+      unprotect: true
+  script:
+    - |
+      reports=$(find tests \
+        \( -path '*/build/tests/*_qemu_report.xml' \
+        -o -path '*/build/tests/*_device_report.xml' \
+        -o -path '*/build/tests/*_metrics.json' \) | sort)
+      if [ -z "$reports" ]; then
+        echo "No documentation reports were produced"
+        exit 1
+      fi
+      echo "Caching documentation reports:"
+      echo "$reports"
+
+.build_docs_template:
+  stage: Build Docs
+  image: $CI_REGISTRY/ci/images/idf-v5.5-docs:1
+  before_script: []
+  tags: [build]
+  extends: .rules:build-docs
+  variables:
+    DOCS_DIR: $CI_PROJECT_DIR/docs
+  cache:
+    - key: $DOCS_REPORTS_CACHE_KEY
+      paths:
+        - tests/*/build/tests/*_qemu_report.xml
+        - tests/*/build/tests/*_device_report.xml
+        - tests/metrics/build/tests/*_metrics.json
+      policy: pull
+      unprotect: true
+  needs:
+    - job: test_qemu_upstream
+      optional: true
+    - job: test_qemu_remote
+      optional: true
+    - job: test_device
+      optional: true
+    - job: test_metrics
+      optional: true
+    - job: test_idf_device
+      optional: true
+
+build_docs_html:
+  extends: .build_docs_template
+  artifacts:
+    when: always
+    paths:
+      - $DOCS_DIR/_build/*/*/html/*
+      - $DOCS_DIR/_build/*/*/*.txt
+    expire_in: 4 days
+  script:
+    - cd $DOCS_DIR
+    - build-docs -t esp32c3 esp32c5 esp32c6 esp32c61 esp32h2 esp32p4 --skip-reqs-check -l en
+    - echo "ESP-BIST documentation preview available at $CI_JOB_URL/artifacts/file/docs/_build/en/esp32c3/html/index.html"
+
+build_docs_pdf:
+  extends: .build_docs_template
+  artifacts:
+    when: always
+    paths:
+      - $DOCS_DIR/_build/*/*/latex/*
+      - $DOCS_DIR/_build/*/*/*.txt
+    expire_in: 4 days
+  script:
+    - cd $DOCS_DIR
+    - build-docs -t esp32c3 esp32c5 esp32c6 esp32c61 esp32h2 esp32h4 esp32p4 --skip-reqs-check -l en -bs latex
+    - echo "ESP-BIST documentation preview available at $CI_JOB_URL/artifacts/file/docs/_build/en/esp32c3/latex/build/esp-bist-en-master-esp32c3.pdf"
+
+.deploy_docs_template:
+  stage: Deploy Docs
+  image: $CI_REGISTRY/ci/images/idf-v5.5-docs:1
+  before_script: []
+  tags: [build]
+  needs:
+    - build_docs_html
+    - build_docs_pdf
+
+deploy_preview_docs:
+  extends:
+    - .deploy_docs_template
+    - .rules:deploy-preview-docs
+  variables:
+    DOCS_BUILD_DIR: "${CI_PROJECT_DIR}/docs/_build/"
+    TYPE: "preview"
+    DOCS_DEPLOY_PRIVATEKEY: "$DOCS_PREVIEW_PRIVATEKEY"
+    DOCS_DEPLOY_SERVER: "$DOCS_PREVIEW_SERVER"
+    DOCS_DEPLOY_SERVER_USER: "$DOCS_PREVIEW_SERVER_USER"
+    DOCS_DEPLOY_PATH: "$DOCS_PREVIEW_PATH"
+    DOCS_DEPLOY_URL_BASE: "$DOCS_PREVIEW_URL_BASE"
+  script:
+    - source scripts/utils.sh
+    - add_doc_server_ssh_keys $DOCS_DEPLOY_PRIVATEKEY $DOCS_DEPLOY_SERVER $DOCS_DEPLOY_SERVER_USER
+    - export GIT_VER=$(git describe --abbrev=10 --always)
+    - deploy-docs
+    - echo "ESP-BIST documentation preview available at $DOCS_DEPLOY_URL_BASE/en/$GIT_VER/esp32c3/html/index.html"
+
+deploy_prod_docs:
+  extends:
+    - .deploy_docs_template
+    - .rules:deploy-prod-docs
+  variables:
+    DOCS_BUILD_DIR: "${CI_PROJECT_DIR}/docs/_build/"
+    TYPE: "prod"
+    DOCS_DEPLOY_PRIVATEKEY: "$DOCS_PROD_PRIVATEKEY"
+    DOCS_DEPLOY_SERVER: "$DOCS_PROD_SERVER"
+    DOCS_DEPLOY_SERVER_USER: "$DOCS_PROD_SERVER_USER"
+    DOCS_DEPLOY_PATH: "$DOCS_PROD_PATH"
+    DOCS_DEPLOY_URL_BASE: "$DOCS_PROD_URL_BASE"
+  script:
+    - source scripts/utils.sh
+    - add_doc_server_ssh_keys $DOCS_DEPLOY_PRIVATEKEY $DOCS_DEPLOY_SERVER $DOCS_DEPLOY_SERVER_USER
+    - export GIT_VER=$(git describe --abbrev=10 --always)
+    - deploy-docs

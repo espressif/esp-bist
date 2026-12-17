@@ -1,0 +1,125 @@
+.qemu_snippets:
+  get_qemu_repo: |
+    QEMU_PATH="idf/qemu.git"
+    QEMU_REPO_SOURCE="https://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}:${CI_SERVER_PORT}/${QEMU_PATH}"
+    QEMU_REPO_MIRROR="http://gitmirror.brew:6688/${CI_SERVER_HOST}:${CI_SERVER_PORT}/${QEMU_PATH}"
+    if [ "${USE_MIRROR}" = "false" ]; then
+      QEMU_REPO="${QEMU_REPO_SOURCE}"
+    elif [ -n "${QEMU_REPO_MIRROR:-}" ]; then
+      QEMU_REPO="${QEMU_REPO_MIRROR}"
+    fi
+    echo "QEMU_REPO: ${QEMU_REPO}"
+
+build_qemu_remote:
+  stage: Build
+  timeout: 2h
+  extends: .rules:build-qemu-remote
+  variables:
+    QEMU_BRANCH: 'esp-develop'
+  before_script:
+    - . $IDF_PATH/export.sh
+  tags: [build]
+  script:
+    - echo "Cloning QEMU from espressif/qemu at branch $QEMU_BRANCH"
+    - !reference [.qemu_snippets, get_qemu_repo]
+    - cd /opt
+    - git clone --depth=1 -b "${QEMU_BRANCH}" "${QEMU_REPO}"
+    - cd qemu
+    - mkdir build
+    - cd build
+    - ../configure --target-list=riscv32-softmmu
+    - ninja
+    - mkdir -p $CI_PROJECT_DIR/qemu_build/qemu-bundle/usr/local/share/qemu
+    - cp qemu-system-riscv32 $CI_PROJECT_DIR/qemu_build/
+    - cp -L ../pc-bios/esp32* $CI_PROJECT_DIR/qemu_build/qemu-bundle/usr/local/share/qemu/
+  artifacts:
+    paths:
+      - qemu_build/
+    expire_in: 1 week
+  cache:
+    key: $QEMU_CACHE_KEY
+    paths:
+      - qemu_build/
+    policy: push
+    unprotect: true
+
+.test_qemu_template:
+  stage: Test Qemu
+  extends:
+    - .bist_suite_test_base
+    - .rules:qemu-upstream
+  variables:
+    REPORT_PATH: 'build/tests/${SOC_TARGET}_qemu_report.xml'
+  before_script:
+    - . $IDF_PATH/export.sh
+    - !reference [.snippets, resolve_test_apps]
+  script:
+    - !reference [.snippets, unpack_test_builds]
+    - !reference [.snippets, only_failed_apps]
+    - python3 scripts/run_device_tests.py --target $SOC_TARGET --qemu
+  tags: [build]
+
+test_qemu_upstream:
+  extends: .test_qemu_template
+  parallel:
+    matrix:
+      - SOC_TARGET: !reference [.matrices, qemu_upstream_socs]
+        TEST_SUITE: !reference [.matrices, main_suite_parts]
+      - SOC_TARGET: !reference [.matrices, reciprocal_suite_socs]
+        TEST_SUITE: !reference [.matrices, reciprocal_suite_parts]
+  needs:
+    - job: build_tests
+      artifacts: true
+      parallel:
+        matrix:
+          - SOC_TARGET: ['$[[ matrix.SOC_TARGET ]]']
+
+.test_qemu_template_remote:
+  stage: Test Qemu
+  timeout: 2h
+  extends:
+    - .bist_suite_test_base
+    - .rules:qemu-remote
+  variables:
+    REPORT_PATH: 'build/tests/${SOC_TARGET}_qemu_report.xml'
+  before_script:
+    - . $IDF_PATH/export.sh
+    - !reference [.snippets, resolve_test_apps]
+    - |
+      if [ ! -x "$CI_PROJECT_DIR/qemu_build/qemu-system-riscv32" ]; then
+        echo "QEMU binary missing under qemu_build/."
+        exit 1
+      fi
+  script:
+    - export PATH=$CI_PROJECT_DIR/qemu_build:$PATH
+    - !reference [.snippets, unpack_test_builds]
+    - !reference [.snippets, only_failed_apps]
+    - python3 scripts/run_device_tests.py --target $SOC_TARGET --qemu
+  tags: [build]
+  needs:
+    - job: build_qemu_remote
+      optional: true
+      artifacts: true
+    - job: build_tests
+      artifacts: true
+      parallel:
+        matrix:
+          - SOC_TARGET: ['$[[ matrix.SOC_TARGET ]]']
+  cache:
+    - key: $QEMU_CACHE_KEY
+      fallback_keys:
+        - $QEMU_CACHE_KEY_SHARED
+      paths:
+        - qemu_build/
+      policy: pull
+      unprotect: true
+    - !reference [.caches, test_state]
+
+test_qemu_remote:
+  extends: .test_qemu_template_remote
+  parallel:
+    matrix:
+      - SOC_TARGET: !reference [.matrices, qemu_remote_socs]
+        TEST_SUITE: !reference [.matrices, main_suite_parts]
+      - SOC_TARGET: !reference [.matrices, reciprocal_suite_socs]
+        TEST_SUITE: !reference [.matrices, reciprocal_suite_parts]

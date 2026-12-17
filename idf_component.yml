@@ -21,6 +21,7 @@ files:
   exclude:
     - ".devcontainer/**/*"
     - ".github/**/*"
+    - ".gitlab/**/*"
     - ".gitlab-ci.yml"
     - ".pre-commit-config.yaml"
     - "cmake/**/*"

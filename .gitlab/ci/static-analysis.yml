@@ -1,0 +1,28 @@
+# Archived MISRA static-analysis job (not currently included in .gitlab-ci.yml).
+#
+# static_analysis:
+#   stage: Static-Analysis
+#   needs: ["build_esp32c3_sample_standalone"]
+#   script:
+#     - echo "Running static analysis and preparing GitLab Pages content"
+#     - bash scripts/run_static_analysis.sh samples/standalone
+#     - ls -R docs/validation-reports/samples/standalone/static-analysis || true
+#     - mkdir -p public
+#     - REPORT_DIR="docs/validation-reports/samples/standalone/static-analysis"
+#     - if [ -d "$REPORT_DIR/cppcheck-misra-html" ]; then cp -r "$REPORT_DIR/cppcheck-misra-html" public/; fi
+#     - cp "$REPORT_DIR/env.txt" public/ 2>/dev/null || true
+#     - cp "$REPORT_DIR/cppcheck-misra.xml" public/ 2>/dev/null || true
+#     - echo "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>ESP-BIST Static Analysis</title><style>body{font-family:Arial,sans-serif;margin:2rem;}a{display:block;margin:.3rem 0;}code{background:#f5f5f5;padding:2px 4px;border-radius:3px;}footer{margin-top:2rem;font-size:.8em;color:#666}</style></head><body><h1>ESP-BIST Static Analysis Reports</h1><p>Generated from commit <code>${CI_COMMIT_SHORT_SHA}</code> on branch <code>${CI_COMMIT_REF_NAME}</code>.</p><h2>Artifacts</h2><ul><li><a href=\"cppcheck-misra-html/index.html\">Cppcheck MISRA HTML Report</a></li><li><a href=\"cppcheck-misra.xml\">Cppcheck MISRA XML (raw)</a></li><li><a href=\"env.txt\">Environment Info</a></li></ul><footer>Published via GitLab Pages job at $(date --iso-8601=seconds)</footer></body></html>" > public/index.html
+#   pages: true
+#   artifacts:
+#     paths:
+#       - public
+#   cache:
+#   - key: ${CI_COMMIT_REF_SLUG}_${CI_PIPELINE_ID}_standalone
+#     paths:
+#       - samples/standalone/build
+#   rules:
+#     - if: '$CI_PIPELINE_SOURCE == "push"'
+#       when: always
+#     - when: never
+#   tags: [build]
