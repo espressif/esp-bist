@@ -2513,22 +2513,22 @@ Reciprocal Dual-Core ADC Input Test (ESP32-P4)
         Verify1 -> Error [thick];
         Verify0 -> Error [label = "Fail", fontsize = 16, thick];
 
-        Start [label = "bist_adc_input_reciprocal_test()\n(HP Core 0 caller)", shape = roundedbox, width = 370];
-        CheckArgs [label = "Valid handle\n& channel?", shape = diamond, width = 340, height = 124];
+        Start [label = "bist_adc_read_reciprocal()\n(HP Core 0 caller)", shape = roundedbox, width = 370];
+        CheckArgs [label = "Valid raw pointer,\nhandle & channel?", shape = diamond, width = 340, height = 124];
         Sample0 [label = "1. Core 0 Sample\nadc_oneshot_read() -> slot 0"];
         Sample1 [label = "2. Core 1 Sample (IPC)\nadc_oneshot_read() -> slot 1"];
         Verify1 [label = "3. Core 1 Cross-Check (IPC)\n|raw0 - raw1| <= tolerance"];
         Verify0 [label = "4. Core 0 Cross-Check (Local)\n|raw0 - raw1| <= tolerance"];
-        Success [label = "Return BIST_ESP_OK", shape = roundedbox, height = 68];
+        Success [label = "Write *raw\nReturn BIST_ESP_OK", shape = roundedbox, height = 68];
         Error [label = "Return\nBIST_ESP_ADC_TEST_ERR", shape = roundedbox, width = 310, height = 78];
     }
 
-For dual-core reciprocal comparison, ESP32-P4 samples one configured analog input channel on both HP cores and cross-validates the evidence:
+``bist_adc_read_reciprocal()`` samples one configured analog input channel on both HP cores and cross-validates the evidence:
 
 1. **Local Sample (Core 0)**: Core 0 reads the configured ADC channel via ``adc_oneshot_read()`` into shared SRAM slot 0 (``bist_adc_input_shared_results[0]``).
 2. **Remote Sample (Core 1)**: Core 0 synchronously dispatches sampling of the same channel to HP Core 1 via ``bist_multicore_call()`` into shared SRAM slot 1 (``bist_adc_input_shared_results[1]``).
 3. **Remote Cross-Validation (Core 1)**: Core 0 dispatches verification to Core 1 via ``bist_multicore_call()``, which verifies that both slots completed with ``BIST_ESP_OK`` and that the raw conversion values agree within ``CONFIG_ESP_BIST_ADC_PERCENT_DEVIATION`` tolerance of full scale.
-4. **Local Cross-Validation (Core 0)**: Core 0 runs the same verification locally.
+4. **Local Cross-Validation (Core 0)**: Core 0 runs the same verification locally. On success, Core 0's raw sample is written through the caller's ``raw`` pointer. A NULL ``raw`` returns ``BIST_ESP_ADC_TEST_ERR``. Any other call sets ``*raw`` to 0 first, and a later failure leaves it at 0.
 
 The runtime reciprocal test is non-invasive: it only reads the channel via ``adc_oneshot_read()`` on the caller's pre-configured oneshot unit and does not reconfigure pulls, change attenuation, or reset the pin.
 
@@ -2547,7 +2547,7 @@ Module API
 ^^^^^^^^^^
 
 .. metrics-table:: tests/metrics/build/tests/{IDF_TARGET_PATH_NAME}_metrics.json
-   :functions: bist_adc_low_level_test, bist_adc_high_level_test, bist_adc_reference_test, bist_adc_input_reciprocal_test
+   :functions: bist_adc_low_level_test, bist_adc_high_level_test, bist_adc_reference_test, bist_adc_read_reciprocal
 
 Source Files
 ^^^^^^^^^^^^
@@ -2570,7 +2570,7 @@ Coding and Interfaces
 ^^^^^^^^^^^^^^^^^^^^^
 
 - Returns ``BIST_ESP_ADC_TEST_ERR`` on invalid parameters, driver setup failure, multicore dispatch failure, incomplete sampling, or out-of-tolerance readings.
-- ``bist_adc.h`` declares the static plausibility tests (``bist_adc_low_level_test()``, ``bist_adc_high_level_test()``, and on ESP32-C3 ``bist_adc_reference_test()``), while ``bist_adc_reciprocal.h`` declares ``bist_adc_input_reciprocal_test()`` and the fixed-layout result structure. ``src/bist/cmake/sources_stl.cmake`` selects ``bist_adc.c`` or ``bist_adc_reciprocal.c`` based on ``CONFIG_ESP_BIST_ADC_TEST_STATIC`` or ``CONFIG_ESP_BIST_ADC_TEST_RECIPROCAL``.
+- ``bist_adc.h`` declares the static plausibility tests (``bist_adc_low_level_test()``, ``bist_adc_high_level_test()``, and on ESP32-C3 ``bist_adc_reference_test()``), while ``bist_adc_reciprocal.h`` declares ``bist_adc_read_reciprocal()`` and the fixed-layout result structure. ``src/bist/cmake/sources_stl.cmake`` selects ``bist_adc.c`` or ``bist_adc_reciprocal.c`` based on ``CONFIG_ESP_BIST_ADC_TEST_STATIC`` or ``CONFIG_ESP_BIST_ADC_TEST_RECIPROCAL``.
 - Static tests configure and restore ADC channels using the oneshot driver (``adc_oneshot_new_unit``, ``adc_oneshot_config_channel``, ``adc_oneshot_read``, ``adc_oneshot_del_unit``), GPIO pull configuration (``gpio_set_pull_mode``, ``gpio_reset_pin``), and on ESP32-C3 the low-level VREF output (``adc_ll_vref_output``), with a fixed 10 ms settling delay before reading.
 - Reciprocal mode reads conversion values via ``adc_oneshot_read()`` without modifying unit, channel, or pin configuration.
 - Reciprocal mode depends on ``bist_multicore_call()`` and two fixed-layout static result slots in shared HP SRAM with no embedded pointers, verified with compile-time layout assertions. Only Core 0 initiates dispatch to Core 1.

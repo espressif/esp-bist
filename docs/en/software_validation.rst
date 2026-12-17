@@ -2545,13 +2545,13 @@ Hardware Validation
 
 **Execution:**
 
-1. Firmware executes on ESP32-P4 hardware: creates an ADC1 oneshot unit, configures ``ADC_CHANNEL_2`` with 12 dB attenuation and the default bitwidth, enables the internal pull-up on the mapped GPIO, waits 10 ms, runs ``bist_adc_input_reciprocal_test(handle, ADC_CHANNEL_2)``, then resets the GPIO and deletes the unit.
-2. On the ``bist_adc_input_reciprocal_test()`` call, Core 0 samples ``ADC_CHANNEL_2`` into shared SRAM slot 0 via ``adc_oneshot_read()``.
+1. Firmware executes on ESP32-P4 hardware: creates an ADC1 oneshot unit, configures ``ADC_CHANNEL_2`` with 12 dB attenuation and the default bitwidth, enables the internal pull-up on the mapped GPIO, waits 10 ms, runs ``bist_adc_read_reciprocal(handle, ADC_CHANNEL_2, &raw)``, checks that ``raw`` is at least the ESP32-P4 pull-up reference (3360) minus ``CONFIG_ESP_BIST_ADC_PERCENT_DEVIATION`` of full scale, then resets the GPIO and deletes the unit.
+2. On the ``bist_adc_read_reciprocal()`` call, Core 0 samples ``ADC_CHANNEL_2`` into shared SRAM slot 0 via ``adc_oneshot_read()``.
 3. Core 0 dispatches sampling of ``ADC_CHANNEL_2`` to Core 1 via ``bist_multicore_call()`` into shared SRAM slot 1.
 4. Core 0 dispatches cross-validation of both slots to Core 1 via ``bist_multicore_call()``.
-5. Core 0 cross-validates both slots locally.
+5. Core 0 cross-validates both slots locally. On success, Core 0's raw sample is written through the caller's ``raw`` pointer.
 6. Test returns ``BIST_ESP_OK`` and prints ``test_BIST_Adc_Input_Reciprocal:PASS``.
-7. Invalid arguments test calls the API with ``NULL`` handle and out-of-range channel number (``ADC_LL_CHANNEL_NUM(unit)``), verifying ``BIST_ESP_ADC_TEST_ERR``.
+7. Invalid arguments test calls the API with a NULL ``raw`` pointer, a ``NULL`` handle, and an out-of-range channel (``ADC_LL_CHANNEL_NUM(unit)``). Each returns ``BIST_ESP_ADC_TEST_ERR``. The handle and channel failures leave ``*raw`` at 0.
 
 **Expected Output:**
 

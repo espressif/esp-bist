@@ -339,7 +339,7 @@ ADC Test (IEC 60730 ID: 7.2)
 **Design**:
 
 - Static: ``src/bist/core/io/bist_adc.c``, ``src/bist/drivers/adc_oneshot.c`` (``bist_adc_low_level_test()``, ``bist_adc_high_level_test()``, ``bist_adc_reference_test()``; :ref:`analog-io-test`)
-- Reciprocal (ESP32-P4): ``src/bist/core/io/bist_adc_reciprocal.c``, ``src/bist/drivers/adc_oneshot.c`` (``bist_adc_input_reciprocal_test()``; :ref:`analog-io-test`)
+- Reciprocal (ESP32-P4): ``src/bist/core/io/bist_adc_reciprocal.c``, ``src/bist/drivers/adc_oneshot.c`` (``bist_adc_read_reciprocal()``; :ref:`analog-io-test`)
 
 **Test Implementation**:
 

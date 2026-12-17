@@ -238,7 +238,7 @@ Requirements Coverage Matrix
 
    * - 7.2
      - Analog I/O (Static & Reciprocal)
-     - ``bist_adc_low_level_test()``, ``bist_adc_high_level_test()``, ``bist_adc_reference_test()`` (static), or ``bist_adc_input_reciprocal_test()`` (reciprocal on dual-core targets such as P4)
+     - ``bist_adc_low_level_test()``, ``bist_adc_high_level_test()``, ``bist_adc_reference_test()`` (static), or ``bist_adc_read_reciprocal()`` (reciprocal on dual-core targets such as P4)
      - Hardware-only (static pull-down/pull-up/VREF plausibility on target hardware; reciprocal dual-core validation on targets such as ESP32-P4)
      - ``tests/analog_io_test/build/tests/*_report.xml``, ``tests/analog_io_test_reciprocal/build/tests/*_report.xml``
 

@@ -238,13 +238,6 @@ Runtime Tests
    - **Rationale**: Detects decoding logic errors, arithmetic calculation faults, branch decision errors, register field corruption, and immediate value scrambling faults
    - **Execution Frequency**: Called in startup self-tests and periodically in main loop
 
-7. **Reciprocal Analog I/O Test** (``bist_adc_input_reciprocal_test(handle, channel)``)
-
-   - **IEC 60730 Component**: 7.2 (Analog I/O, Class C)
-   - **Purpose**: Cross-validates analog input channel raw conversion between Core 0 and Core 1 (available on dual-core targets such as ESP32-P4 when ``CONFIG_ESP_BIST_ADC_TEST_RECIPROCAL=y`` is selected in ``CONFIG_ESP_BIST_ADC_TEST_TYPE``, replacing the static ADC plausibility tests)
-   - **Rationale**: Detects single-core SAR conversion errors or signal mismatch on critical analog inputs
-   - **Execution Frequency**: Called periodically in the main loop for each safety-critical analog channel
-
 **Error Handling**: All runtime test failures trigger ``fail_safe_exit()``, preventing continued operation with detected faults.
 
 GPIO Configuration
@@ -273,6 +266,19 @@ Reciprocal Digital Input Read
 **Rationale**: Detects single-core peripheral read errors or signal mismatch on critical inputs.
 
 **Usage**: The application calls this when it reads a safety-critical input, after the pin is configured as an input. On ``BIST_ESP_IO_TEST_ERR``, the application takes the safe state.
+
+Reciprocal Analog Input Read
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+**Function**: ``bist_adc_read_reciprocal(handle, channel, raw)``
+
+**IEC 60730 Component**: 7.2 (Analog I/O, Class C)
+
+**Purpose**: Cross-validates one configured analog channel between Core 0 and Core 1 and, when the return is ``BIST_ESP_OK``, writes Core 0's raw sample through ``raw``. Available on ESP32-P4 when ``CONFIG_ESP_BIST_ADC_TEST_RECIPROCAL=y`` replaces the static ADC plausibility tests.
+
+**Rationale**: Detects single-core SAR conversion errors or signal mismatch on critical analog inputs.
+
+**Usage**: The application calls this when it reads a safety-critical channel, on a unit and channel it has already configured, with the voltage stable for the whole call. A NULL ``raw`` returns ``BIST_ESP_ADC_TEST_ERR``. Any other call sets ``*raw`` to 0 first; a later failure leaves it at 0. The application uses ``raw`` only when the return is ``BIST_ESP_OK``, and takes the safe state on ``BIST_ESP_ADC_TEST_ERR``.
 
 Watchdog Initialization
 ^^^^^^^^^^^^^^^^^^^^^^^
