@@ -19,9 +19,9 @@
  *
  * Configures GPIO pins with the same driver sequence as bist_gpio_output_test()
  * and bist_gpio_input_test(), then cross-compares samples from both HP cores
- * via bist_gpio_input_reciprocal_test(). For the failure case,
- * pytest_device_digital_io_test_reciprocal.py injects a level mismatch into one
- * evidence slot before comparison.
+ * via bist_gpio_read_reciprocal() and checks the level it writes. For the
+ * failure case, pytest_device_digital_io_test_reciprocal.py injects a level
+ * mismatch into one evidence slot before comparison.
  */
 
 #include <stdio.h>
@@ -39,24 +39,30 @@ void tearDown(void) {}
 
 static void run_gpio_output_loopback_reciprocal_test(gpio_num_t gpio_num)
 {
+    int level = -1;
     TEST_ASSERT_EQUAL(ESP_OK, gpio_reset_pin(gpio_num));
     TEST_ASSERT_EQUAL(ESP_OK, gpio_set_direction(gpio_num, GPIO_MODE_INPUT_OUTPUT));
 
     TEST_ASSERT_EQUAL(ESP_OK, gpio_set_level(gpio_num, 0));
-    TEST_ASSERT_EQUAL(BIST_ESP_OK, bist_gpio_input_reciprocal_test(gpio_num));
+    TEST_ASSERT_EQUAL(BIST_ESP_OK, bist_gpio_read_reciprocal(gpio_num, &level));
+    TEST_ASSERT_EQUAL(0, level);
 
     TEST_ASSERT_EQUAL(ESP_OK, gpio_set_level(gpio_num, 1));
-    TEST_ASSERT_EQUAL(BIST_ESP_OK, bist_gpio_input_reciprocal_test(gpio_num));
+    TEST_ASSERT_EQUAL(BIST_ESP_OK, bist_gpio_read_reciprocal(gpio_num, &level));
+    TEST_ASSERT_EQUAL(1, level);
 
     TEST_ASSERT_EQUAL(ESP_OK, gpio_reset_pin(gpio_num));
 }
 
 static void run_gpio_input_reciprocal_test(gpio_num_t gpio_num)
 {
+    int level = -1;
     TEST_ASSERT_EQUAL(ESP_OK, gpio_reset_pin(gpio_num));
     TEST_ASSERT_EQUAL(ESP_OK, gpio_set_direction(gpio_num, GPIO_MODE_INPUT));
 
-    TEST_ASSERT_EQUAL(BIST_ESP_OK, bist_gpio_input_reciprocal_test(gpio_num));
+    /* gpio_reset_pin() enables the pull-up, so an undriven input reads 1. */
+    TEST_ASSERT_EQUAL(BIST_ESP_OK, bist_gpio_read_reciprocal(gpio_num, &level));
+    TEST_ASSERT_EQUAL(1, level);
 
     TEST_ASSERT_EQUAL(ESP_OK, gpio_reset_pin(gpio_num));
 }
@@ -69,11 +75,15 @@ void test_BIST_Gpio_Input_Reciprocal(void)
 
 void test_BIST_Gpio_Input_Reciprocal_Invalid_Pin(void)
 {
-    bist_esp_err_t ret = bist_gpio_input_reciprocal_test(SOC_GPIO_PIN_COUNT);
+    int level = -1;
+    bist_esp_err_t ret = bist_gpio_read_reciprocal(SOC_GPIO_PIN_COUNT, &level);
     TEST_ASSERT_EQUAL(BIST_ESP_IO_TEST_ERR, ret);
+    TEST_ASSERT_EQUAL(-1, level);
 
-    ret = bist_gpio_input_reciprocal_test(-1);
+    level = 2;
+    ret = bist_gpio_read_reciprocal(-1, &level);
     TEST_ASSERT_EQUAL(BIST_ESP_IO_TEST_ERR, ret);
+    TEST_ASSERT_EQUAL(2, level);
 }
 
 #endif

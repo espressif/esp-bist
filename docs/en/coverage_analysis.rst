@@ -232,7 +232,7 @@ Requirements Coverage Matrix
 
    * - 7.1
      - Digital I/O (Static & Reciprocal)
-     - ``bist_gpio_output_test()``, ``bist_gpio_input_test()``, ``bist_gpio_input_reciprocal_test()``
+     - ``bist_gpio_output_test()``, ``bist_gpio_input_test()``, ``bist_gpio_read_reciprocal()``
      - Hardware-only (static output/input plausibility on target hardware, reciprocal dual-core validation on ESP32-P4)
      - ``tests/digital_io_test/build/tests/*_report.xml``, ``tests/digital_io_test_reciprocal/build/tests/*_report.xml``
 

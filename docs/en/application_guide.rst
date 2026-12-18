@@ -238,14 +238,7 @@ Runtime Tests
    - **Rationale**: Detects decoding logic errors, arithmetic calculation faults, branch decision errors, register field corruption, and immediate value scrambling faults
    - **Execution Frequency**: Called in startup self-tests and periodically in main loop
 
-7. **Reciprocal Digital I/O Test** (``bist_gpio_input_reciprocal_test(gpio_num)``)
-
-   - **IEC 60730 Component**: 7.1 (Digital I/O, Class C)
-   - **Purpose**: Cross-validates digital input pin level between Core 0 and Core 1 (available on ESP32-P4 with ``CONFIG_ESP_BIST_GPIO_TEST_RECIPROCAL=y``)
-   - **Rationale**: Detects single-core peripheral read errors or signal mismatch on critical inputs
-   - **Execution Frequency**: Called periodically in the main loop for each safety-critical input pin
-
-8. **Reciprocal Analog I/O Test** (``bist_adc_input_reciprocal_test(handle, channel)``)
+7. **Reciprocal Analog I/O Test** (``bist_adc_input_reciprocal_test(handle, channel)``)
 
    - **IEC 60730 Component**: 7.2 (Analog I/O, Class C)
    - **Purpose**: Cross-validates analog input channel raw conversion between Core 0 and Core 1 (available on dual-core targets such as ESP32-P4 when ``CONFIG_ESP_BIST_ADC_TEST_RECIPROCAL=y`` is selected in ``CONFIG_ESP_BIST_ADC_TEST_TYPE``, replacing the static ADC plausibility tests)
@@ -267,6 +260,19 @@ GPIO Configuration
 
 - LED GPIO (GPIO 7): Configured as output for visual feedback
 - Button GPIO (GPIO 9): Configured as input (active-low button with pull-up, expected idle level = 1)
+
+Reciprocal Digital Input Read
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+**Function**: ``bist_gpio_read_reciprocal(gpio_num, level)``
+
+**IEC 60730 Component**: 7.1 (Digital I/O, Class C)
+
+**Purpose**: Cross-validates the digital input pin level between Core 0 and Core 1 and, when the return is ``BIST_ESP_OK``, writes Core 0's level through ``level``. Available on ESP32-P4 with ``CONFIG_ESP_BIST_GPIO_TEST_RECIPROCAL=y``.
+
+**Rationale**: Detects single-core peripheral read errors or signal mismatch on critical inputs.
+
+**Usage**: The application calls this when it reads a safety-critical input, after the pin is configured as an input. On ``BIST_ESP_IO_TEST_ERR``, the application takes the safe state.
 
 Watchdog Initialization
 ^^^^^^^^^^^^^^^^^^^^^^^

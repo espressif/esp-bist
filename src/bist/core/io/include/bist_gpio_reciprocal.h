@@ -53,7 +53,7 @@
  */
 typedef struct {
     uint32_t status; /**< bist_esp_err_t return value as uint32_t. */
-    uint32_t level;  /**< Sampled pin level, 0 or 1. */
+    int level;       /**< Sampled pin level, 0 or 1. */
 } bist_gpio_input_result_t;
 
 /** @cond */
@@ -97,6 +97,7 @@ extern volatile bist_gpio_input_result_t bist_gpio_input_shared_results[BIST_GPI
  * keeps the configuration the application gave it.
  *
  * @param gpio_num GPIO number sampled by both HP cores
+ * @param level Pointer to store the sampled level
  *
  * @return BIST_ESP_OK if both samples completed and reported the same level
  * @return BIST_ESP_IO_TEST_ERR if the pin is invalid, a dispatch failed, a
@@ -108,7 +109,7 @@ extern volatile bist_gpio_input_result_t bist_gpio_input_shared_results[BIST_GPI
  *       gpio_get_level() returns 0 when a pad is not an input.
  * @note Call from HP core 0. Only Core 0 may post work to Core 1.
  */
-bist_esp_err_t bist_gpio_input_reciprocal_test(gpio_num_t gpio_num);
+bist_esp_err_t bist_gpio_read_reciprocal(gpio_num_t gpio_num, int* level);
 
 #ifdef __cplusplus
 }
