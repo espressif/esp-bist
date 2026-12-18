@@ -79,15 +79,16 @@ extern "C" {
 #endif
 
 /**
- * @brief Run the reciprocal ADC input test for one configured channel
+ * @brief Read an ADC input reciprocally and write the raw value to a pointer
  *
  * Core 0 and Core 1 each read @p channel through @p handle into their own
  * evidence slot, then both cores compare the two raw samples. The walk only
  * calls adc_oneshot_read(), so the unit and channel stay as the caller
- * configured them.
+ * configured them. When the return is BIST_ESP_OK, writes Core 0's raw value through @p raw.
  *
  * @param handle Oneshot unit the caller already created
  * @param channel Channel the caller already configured on that unit
+ * @param raw Pointer to store the raw value of the channel
  *
  * @return BIST_ESP_OK if both samples completed and agree within tolerance
  * @return BIST_ESP_ADC_TEST_ERR if the handle is NULL, the channel is invalid
@@ -97,7 +98,7 @@ extern "C" {
  * @note The caller holds a stable voltage on the channel for the whole test.
  * @note Call from HP core 0. Only Core 0 may post work to Core 1.
  */
-bist_esp_err_t bist_adc_input_reciprocal_test(adc_oneshot_unit_handle_t handle, adc_channel_t channel);
+bist_esp_err_t bist_adc_read_reciprocal(adc_oneshot_unit_handle_t handle, adc_channel_t channel, int *raw);
 
 #ifdef __cplusplus
 }

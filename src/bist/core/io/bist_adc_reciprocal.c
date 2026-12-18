@@ -37,6 +37,10 @@
 # error "Reciprocal ADC test is only supported on ESP32-P4"
 #endif
 
+#ifndef CONFIG_ESP_BIST_MULTICORE
+# error "Reciprocal ADC test requires CONFIG_ESP_BIST_MULTICORE=y"
+#endif
+
 #define BIST_ADC_DEPTH     ADC_LL_RTC_MAX_BITWIDTH
 #define BIST_ADC_MAX_RAW   ((1U << BIST_ADC_DEPTH) - 1U)
 #define BIST_ADC_TOLERANCE (BIST_ADC_MAX_RAW * CONFIG_ESP_BIST_ADC_PERCENT_DEVIATION / 100U)
@@ -141,8 +145,15 @@ static int adc_channel_invalid(adc_channel_t channel)
 #endif
 }
 
-bist_esp_err_t bist_adc_input_reciprocal_test(adc_oneshot_unit_handle_t handle, adc_channel_t channel)
+bist_esp_err_t bist_adc_read_reciprocal(adc_oneshot_unit_handle_t handle, adc_channel_t channel, int *raw)
 {
+    if (raw == NULL) {
+        ESP_LOGE(TAG, "Invalid raw pointer");
+        return BIST_ESP_ADC_TEST_ERR;
+    }
+
+    *raw = 0;
+
     volatile bist_adc_input_result_t *test_result_core_0 = &bist_adc_input_shared_results[0];
     volatile bist_adc_input_result_t *test_result_core_1 = &bist_adc_input_shared_results[1];
     bist_esp_err_t status;
@@ -200,6 +211,8 @@ bist_esp_err_t bist_adc_input_reciprocal_test(adc_oneshot_unit_handle_t handle, 
                  (int)channel, (unsigned)test_result_core_0->raw, (unsigned)test_result_core_1->raw);
         return BIST_ESP_ADC_TEST_ERR;
     }
+
+    *raw = test_result_core_0->raw;
 
     return BIST_ESP_OK;
 }

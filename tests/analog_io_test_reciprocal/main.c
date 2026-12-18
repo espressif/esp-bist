@@ -19,9 +19,9 @@
  *
  * The caller owns the unit, the channel, and the voltage on the pad. This app
  * biases the channel with the internal pull-up so the two samples agree without
- * external hardware, then calls bist_adc_input_reciprocal_test(). The fault
- * injection case rewrites one evidence slot before the compare; see
- * pytest_device_analog_io_test_reciprocal.py.
+ * external hardware, then calls bist_adc_read_reciprocal() and checks the raw
+ * value it writes. The fault injection case rewrites one evidence slot before
+ * the compare; see pytest_device_analog_io_test_reciprocal.py.
  */
 
 #include <stdio.h>
@@ -36,6 +36,10 @@
 
 #define BIST_TEST_ADC_UNIT      ADC_UNIT_1
 #define BIST_TEST_ADC_CHANNEL   ADC_CHANNEL_2
+/* Same pull-up band as bist_adc_high_level_test() on ESP32-P4. */
+#define BIST_TEST_ADC_HIGH_RAW  3360
+#define BIST_TEST_ADC_MAX_RAW   ((1U << ADC_LL_RTC_MAX_BITWIDTH) - 1U)
+#define BIST_TEST_ADC_TOLERANCE (BIST_TEST_ADC_MAX_RAW * CONFIG_ESP_BIST_ADC_PERCENT_DEVIATION / 100U)
 
 void setUp(void)
 {
@@ -48,6 +52,7 @@ void test_BIST_Adc_Input_Reciprocal(void)
 {
     adc_oneshot_unit_handle_t handle = NULL;
     int io_num = 0;
+    int raw = -1;
 
     adc_oneshot_unit_init_cfg_t init_config = {
         .unit_id = BIST_TEST_ADC_UNIT,
@@ -65,7 +70,9 @@ void test_BIST_Adc_Input_Reciprocal(void)
     TEST_ASSERT_EQUAL(ESP_OK, gpio_set_pull_mode(io_num, GPIO_PULLUP_ONLY));
     ets_delay_us(10000);
 
-    TEST_ASSERT_EQUAL(BIST_ESP_OK, bist_adc_input_reciprocal_test(handle, BIST_TEST_ADC_CHANNEL));
+    TEST_ASSERT_EQUAL(BIST_ESP_OK, bist_adc_read_reciprocal(handle, BIST_TEST_ADC_CHANNEL, &raw));
+    TEST_ASSERT_GREATER_OR_EQUAL(BIST_TEST_ADC_HIGH_RAW - BIST_TEST_ADC_TOLERANCE, raw);
+    TEST_ASSERT_LESS_OR_EQUAL(BIST_TEST_ADC_MAX_RAW, raw);
 
     TEST_ASSERT_EQUAL(ESP_OK, gpio_reset_pin(io_num));
     TEST_ASSERT_EQUAL(ESP_OK, adc_oneshot_del_unit(handle));
@@ -74,15 +81,22 @@ void test_BIST_Adc_Input_Reciprocal(void)
 void test_BIST_Adc_Input_Reciprocal_Invalid_Args(void)
 {
     adc_oneshot_unit_handle_t handle = NULL;
+    int raw = -1;
 
     adc_oneshot_unit_init_cfg_t init_config = {
         .unit_id = BIST_TEST_ADC_UNIT,
     };
     TEST_ASSERT_EQUAL(ESP_OK, adc_oneshot_new_unit(&init_config, &handle));
 
-    TEST_ASSERT_EQUAL(BIST_ESP_ADC_TEST_ERR, bist_adc_input_reciprocal_test(NULL, BIST_TEST_ADC_CHANNEL));
+    TEST_ASSERT_EQUAL(BIST_ESP_ADC_TEST_ERR, bist_adc_read_reciprocal(handle, BIST_TEST_ADC_CHANNEL, NULL));
+
+    TEST_ASSERT_EQUAL(BIST_ESP_ADC_TEST_ERR, bist_adc_read_reciprocal(NULL, BIST_TEST_ADC_CHANNEL, &raw));
+    TEST_ASSERT_EQUAL(0, raw);
+
+    raw = -1;
     TEST_ASSERT_EQUAL(BIST_ESP_ADC_TEST_ERR,
-                      bist_adc_input_reciprocal_test(handle, ADC_LL_CHANNEL_NUM(BIST_TEST_ADC_UNIT)));
+                      bist_adc_read_reciprocal(handle, ADC_LL_CHANNEL_NUM(BIST_TEST_ADC_UNIT), &raw));
+    TEST_ASSERT_EQUAL(0, raw);
 
     TEST_ASSERT_EQUAL(ESP_OK, adc_oneshot_del_unit(handle));
 }
